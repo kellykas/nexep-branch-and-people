@@ -6,7 +6,7 @@
  * same transaction as the transfer row.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { parseMoney, toDecimalString, type Money } from "@/domain/money";
 import {
   isTransferCurrency,

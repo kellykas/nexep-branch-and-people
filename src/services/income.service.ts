@@ -6,7 +6,7 @@
  * read-only to clients.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { isIncomeCategory, isIncomeReceiptSource, type IncomeRecord } from "@/domain/income";
 import type { Money } from "@/domain/money";
 import { toDecimalString } from "@/domain/money";

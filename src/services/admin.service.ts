@@ -5,7 +5,7 @@
  * interface only decides whether to offer the button.
  */
 import { mapResetSummary, type ResetSummary } from "@/domain/reset";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 
 /**
  * The generated Database types predate this function, so the RPC is reached

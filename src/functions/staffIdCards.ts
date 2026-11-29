@@ -40,7 +40,7 @@ function readRoles(value: unknown): Role[] {
  */
 async function signPhoto(path: string): Promise<string> {
   if (!path) return "";
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { data, error } = await supabaseAdmin.storage
     .from(PHOTO_BUCKET)
     .createSignedUrl(path, PHOTO_TTL_SECONDS);
@@ -86,7 +86,7 @@ export const saveStaffCardFn = createServerFn({ method: "POST" })
       throw new Error("Unsupported photo file name.");
     }
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/services/backend-client.server");
     const { data: existing, error: readError } = await supabaseAdmin
       .from("profiles")
       .select("staff_code, photo_path, phone")
@@ -149,7 +149,7 @@ export const staffCardAdminFn = createServerFn({ method: "POST" })
       await assertStaffAdmin(caller);
       if (!UUID.test(data.userId)) throw new Error("Choose an employee.");
 
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { supabaseAdmin } = await import("@/services/backend-client.server");
       const { data: row, error } = await supabaseAdmin
         .from("profiles")
         .select("staff_code, photo_path, id_card_token, phone, email")
@@ -182,7 +182,7 @@ export const staffCardPublicFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<StaffCard | null> => {
     // The generated Database types predate this function, so it is typed locally.
-    const client = (await import("@/integrations/supabase/client.server"))
+    const client = (await import("@/services/backend-client.server"))
       .supabaseAdmin as unknown as {
       rpc: (
         fn: string,

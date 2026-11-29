@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/layout/AppShell";
@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RefreshCw } from "lucide-react";
 import { can } from "@/domain/access";
 import { ACCOUNT_TYPE_LABELS } from "@/domain/ledger";
 import { buildAccountHistory } from "@/domain/accountHistory";
@@ -60,6 +62,7 @@ function Ledger() {
   const entries = useQuery({ ...recentEntriesQuery(25), enabled: allowed });
 
   const [accountId, setAccountId] = useState("");
+  const historySection = useRef<HTMLDivElement>(null);
   const [historyFrom, setHistoryFrom] = useState(monthStartIso);
   const [historyTo, setHistoryTo] = useState(todayIso);
   const historyQuery = useQuery({
@@ -127,9 +130,11 @@ function Ledger() {
             onClick={() => {
               void balances.refetch();
               void entries.refetch();
+              if (accountId) void historyQuery.refetch();
             }}
             disabled={balances.isFetching || entries.isFetching}
           >
+            <RefreshCw aria-hidden="true" />
             {balances.isFetching || entries.isFetching ? "Refreshing…" : "Refresh"}
           </Button>
         }
@@ -200,7 +205,14 @@ function Ledger() {
                     header: "Code",
                     cell: (row) => <span className="tabular text-xs font-medium">{row.code}</span>,
                   },
-                  { header: "Account", cell: (row) => row.name },
+                  { header: "Account", cell: (row) => (
+                    <Button variant="link" className="h-auto max-w-full justify-start whitespace-normal p-0 text-left" onClick={() => {
+                      const account = accounts.find((item) => item.code === row.code);
+                      if (!account) return;
+                      setAccountId(account.accountId);
+                      historySection.current?.scrollIntoView({ block: "start" });
+                    }}>{row.name}</Button>
+                  ) },
                   { header: "Type", cell: (row) => ACCOUNT_TYPE_LABELS[row.type] },
                   {
                     header: "Debits",
@@ -250,24 +262,19 @@ function Ledger() {
             </div>
           </SectionCard>
 
-          <div className="mt-6">
+          <div className="mt-6" ref={historySection}>
             <SectionCard title={t("Account history")}>
-              <div className="flex flex-wrap items-end gap-3 px-4 py-4">
-                <div className="space-y-2">
+              <div className="grid grid-cols-1 items-end gap-3 px-4 py-4 sm:grid-cols-2 lg:grid-cols-[minmax(240px,2fr)_1fr_1fr]">
+                <div className="min-w-0 space-y-2 sm:col-span-2 lg:col-span-1">
                   <Label htmlFor="history-account">Account</Label>
-                  <select
-                    id="history-account"
-                    className="h-9 w-full rounded-md border bg-transparent px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:w-[260px]"
-                    value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
-                  >
-                    <option value="">Choose an account</option>
-                    {accounts.map((account) => (
-                      <option key={account.accountId} value={account.accountId}>
-                        {account.code} · {account.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={accountId} onValueChange={setAccountId}>
+                    <SelectTrigger id="history-account"><SelectValue placeholder="Choose an account" /></SelectTrigger>
+                    <SelectContent>
+                      {accounts.map((account) => (
+                        <SelectItem key={account.accountId} value={account.accountId}>{account.code} · {account.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="history-from">From</Label>

@@ -1,5 +1,7 @@
 # Current work
-- [ ] Attach this remix to a database (no connection settings present: `.env` empty, `SUPABASE_URL` unset).
+- [ ] Set up a new separate Lovable Cloud database for this remix; preserve the original project's data.
+- [ ] Complete installable app and controlled offline support (online-only financial posting).
+- [ ] Verify existing ledger account drilldown and date filters; correct outdated delivery notes.
 - [x] Create staff profiles, branches, assignments, and protected roles.
 - [x] Connect staff sign-in and sign-out (Supabase Auth session, viewer roles and branches).
 - [x] Connect branch and employee management (create/edit branches, roles, branch access, deactivation).

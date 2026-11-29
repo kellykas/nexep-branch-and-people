@@ -5,7 +5,7 @@
  * placeholder data: an empty ledger produces zeros and empty states.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { BASE_CURRENCY } from "@/domain/currency";
 import { ACCOUNT_TYPES, type AccountType } from "@/domain/ledger";
 import { money, type Money } from "@/domain/money";

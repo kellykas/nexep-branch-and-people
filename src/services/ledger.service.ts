@@ -6,7 +6,7 @@
  * `post_journal_entry()`; the tables themselves are read-only to clients.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { BASE_CURRENCY } from "@/domain/currency";
 import {
   ACCOUNT_TYPES,
@@ -19,6 +19,7 @@ import {
 import { getCurrency } from "@/domain/currency";
 import { money, toDecimalString, type Money } from "@/domain/money";
 import type { AccountHistoryLine } from "@/domain/accountHistory";
+import { fetchAllPages } from "./paged-rows";
 
 interface NumericRow {
   total_debit: string | number | null;
@@ -389,30 +390,32 @@ export async function loadAccountHistory(
   accountId: string,
   to: string,
 ): Promise<AccountHistoryLine[]> {
-  const { data: entries, error: entryError } = await supabase
+  const rows = await fetchAllPages<HistoryEntryRow>((from, end) => supabase
     .from("journal_entries")
     .select("id, reference, entry_date, description, entry_type, created_at")
     .lte("entry_date", to)
     .order("entry_date", { ascending: true })
-    .order("created_at", { ascending: true });
-  if (entryError) throw new Error(entryError.message);
-
-  const rows = (entries ?? []) as unknown as HistoryEntryRow[];
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .range(from, end));
   if (rows.length === 0) return [];
 
-  const { data: lines, error: lineError } = await supabase
-    .from("journal_lines")
-    .select("entry_id, side, amount, memo")
-    .eq("account_id", accountId)
-    .in(
-      "entry_id",
-      rows.map((entry) => entry.id),
-    );
-  if (lineError) throw new Error(lineError.message);
+  const lines: HistoryLineRow[] = [];
+  // Bound the URL's entry-id filter as well as paging each response.
+  for (let offset = 0; offset < rows.length; offset += 100) {
+    const ids = rows.slice(offset, offset + 100).map((entry) => entry.id);
+    lines.push(...await fetchAllPages<HistoryLineRow>((from, end) => supabase
+      .from("journal_lines")
+      .select("entry_id, side, amount, memo")
+      .eq("account_id", accountId)
+      .in("entry_id", ids)
+      .order("id", { ascending: true })
+      .range(from, end)));
+  }
 
   const byId = new Map(rows.map((entry) => [entry.id, entry]));
 
-  return ((lines ?? []) as unknown as HistoryLineRow[]).flatMap((line) => {
+  return lines.flatMap((line) => {
     if (line.side !== "debit" && line.side !== "credit") return [];
     const entry = byId.get(line.entry_id);
     if (!entry) return [];

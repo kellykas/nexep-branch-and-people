@@ -5,7 +5,7 @@
  * branch, so a branch user's report only contains their own postings.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { ACCOUNT_TYPES, type AccountType, type NormalBalance } from "@/domain/ledger";
 import type { DatedReportLine, ReportAccount } from "@/domain/reports";
 import { fetchAllPages } from "./paged-rows";

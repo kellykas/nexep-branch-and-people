@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { parseMoney } from "@/domain/money";
 import { RECEIPT_FORMATS, type CompanySettings, type ReceiptFormat } from "@/domain/settings";
 import { toMoney } from "./ledger.service";

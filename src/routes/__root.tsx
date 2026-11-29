@@ -14,6 +14,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { BrandingProvider } from "@/hooks/use-branding";
 import { LanguageProvider, useLanguage } from "@/hooks/use-language";
 import { SessionProvider } from "@/hooks/use-session";
+import { ConnectivityGate } from "@/components/layout/ConnectivityGate";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -142,6 +143,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#8B4EC5" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "FinDesk" },
     ],
     links: [
       {
@@ -155,6 +159,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap",
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+      { rel: "icon", href: "/icons/icon-192.png", type: "image/png" },
     ],
   }),
   shellComponent: RootShell,
@@ -186,7 +193,7 @@ function RootComponent() {
         <LanguageProvider>
           <SessionProvider>
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
+            <ConnectivityGate><Outlet /></ConnectivityGate>
           </SessionProvider>
           <Toaster />
         </LanguageProvider>

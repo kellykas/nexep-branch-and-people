@@ -5,7 +5,7 @@
  * functions, because creating or deleting a sign-in needs the service role.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { ROLES, type Role } from "@/domain/roles";
 import type { BranchUpdateInput, StaffAccountInput, StaffUpdateInput } from "@/domain/staff";
 import {

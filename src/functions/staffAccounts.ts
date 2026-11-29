@@ -72,7 +72,7 @@ function friendlyAuthError(message: string): string {
 
 /** One company, one branch: everyone is scoped to it automatically. */
 async function assignSingleBranch(userId: string): Promise<void> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
 
   const { data: branch } = await supabaseAdmin
     .from("branches")
@@ -91,7 +91,7 @@ async function assignSingleBranch(userId: string): Promise<void> {
 }
 
 async function staffAdminCount(): Promise<number> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { count, error } = await supabaseAdmin
     .from("user_roles")
     .select("user_id", { count: "exact", head: true })
@@ -114,7 +114,7 @@ export const createStaffAccountFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ userId: string }> => {
     const caller = await requireCaller(data.accessToken);
     await assertStaffAdmin(caller);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     if (data.displayName.length < 2) throw new Error("Enter the employee's full name.");
 
@@ -166,7 +166,7 @@ export const updateStaffAccountFn = createServerFn({ method: "POST" })
     if (data.displayName.length < 2) throw new Error("Enter the employee's full name.");
 
     const isSelf = data.userId === caller.userId;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     const { data: currentRoles, error: roleError } = await supabaseAdmin
       .from("user_roles")
@@ -223,7 +223,7 @@ export const deleteStaffAccountFn = createServerFn({ method: "POST" })
     if (!data.userId) throw new Error("Choose an employee.");
     if (data.userId === caller.userId) throw new Error("You cannot delete your own account.");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     const { data: currentRoles, error: roleError } = await supabaseAdmin
       .from("user_roles")

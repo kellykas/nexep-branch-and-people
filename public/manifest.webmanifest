@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "FinDesk",
+  "short_name": "FinDesk",
+  "description": "FinDesk Forex Bureau and Mobile Money workspace",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#8B4EC5",
+  "background_color": "#F1EBF8",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

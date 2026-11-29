@@ -5,7 +5,7 @@
  * the company owner (enforced by the UPDATE policy and the column grants).
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { DEFAULT_APP_NAME, DEFAULT_BRAND_COLOR, normalizeHex } from "@/domain/branding";
 import {
   RECEIPT_FORMATS,

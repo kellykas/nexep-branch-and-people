@@ -9,7 +9,7 @@
  */
 import type { CategorySuggestion } from "@/domain/expenseCategory";
 import { suggestExpenseCategoryFn } from "@/functions/suggestExpenseCategory";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 
 export async function suggestExpenseCategory(input: {
   description: string;

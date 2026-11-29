@@ -32,7 +32,7 @@ async function isActiveStaff(accessToken: string): Promise<boolean> {
   if (!accessToken) return false;
 
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabaseAdmin } = await import("@/services/backend-client.server");
     const { data, error } = await supabaseAdmin.auth.getUser(accessToken);
     if (error || !data.user) return false;
 

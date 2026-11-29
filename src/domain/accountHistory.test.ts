@@ -29,7 +29,7 @@ describe("buildAccountHistory", () => {
 
     expect(history.openingBalance.minor).toBe(400_000n);
     expect(history.rows).toHaveLength(1);
-    expect(history.rows[0]!.runningBalance.minor).toBe(500_000n);
+    expect(history.rows[0]?.runningBalance.minor).toBe(500_000n);
     expect(history.closingBalance.minor).toBe(500_000n);
   });
 

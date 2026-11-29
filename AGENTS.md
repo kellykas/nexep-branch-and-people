@@ -21,3 +21,6 @@ Read `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` before changing code.
 - Demo data lives only in `src/services/demo/` and must be labelled as demo in the UI. Why: never present fake data as real.
 - Mobile money entries recorded manually must never be shown as network-verified. Why: regulatory honesty.
 - No new dependencies without clear need; prefer existing shadcn/ui components.
+- Offline support uses generated Workbox with one guarded registrar; development, embedded previews and `?sw=off` unregister only the app worker, so previews cannot become stale.
+- Offline caches contain session-free app shells and built assets only, never financial API responses or public token pages; hide all workspace actions offline so financial posting remains online-only.
+- Data services use the versioned migration contract in `backend-schema.ts` through browser/server adapters; generated connection snapshots may describe an empty remix and must not erase the existing app contract. Missing database migrations still fail explicitly, never become fabricated data.

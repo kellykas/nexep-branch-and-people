@@ -3,6 +3,9 @@
  * Anything absent falls back to English, so this file can grow safely.
  */
 export const FRENCH: Record<string, string> = {
+  "You're offline": "Vous êtes hors ligne",
+  "Reconnect to access your workspace. No transactions have been submitted.": "Reconnectez-vous pour accéder à votre espace de travail. Aucune transaction n’a été envoyée.",
+  "Check connection": "Vérifier la connexion",
   // Employee ID cards --------------------------------------------------------
   "Employee ID card": "Carte d'employé",
   "Staff ID": "Carte du personnel",

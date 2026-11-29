@@ -3,7 +3,7 @@
  * reading is limited to oversight roles by RLS.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 
 export interface AuditEvent {
   id: number;

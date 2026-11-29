@@ -16,7 +16,7 @@ import {
   normalizeHex,
   type Branding,
 } from "@/domain/branding";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 
 const LOGO_BUCKET = "branding";
 

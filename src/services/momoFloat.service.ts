@@ -7,7 +7,7 @@
  * or company owner and never lets a take-back exceed what is left.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { parseAmount, staffFloatErrorMessage, type StaffFloatPosition } from "@/domain/momoFloat";
 import { toDecimalString } from "@/domain/money";
 

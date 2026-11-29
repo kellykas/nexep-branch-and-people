@@ -11,7 +11,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { staffPhotoError, type StaffCard } from "@/domain/idCard";
 import { saveStaffCardFn, staffCardAdminFn, staffCardPublicFn } from "@/functions/staffIdCards";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { currentAccessToken } from "./staff.service";
 
 const PHOTO_BUCKET = "staff-photos";

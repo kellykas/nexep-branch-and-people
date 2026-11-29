@@ -6,7 +6,7 @@
  * the ledger. An empty ledger produces zeros and empty states.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { BASE_CURRENCY } from "@/domain/currency";
 import { money, type Money } from "@/domain/money";
 import {

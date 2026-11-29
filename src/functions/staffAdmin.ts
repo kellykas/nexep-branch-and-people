@@ -15,7 +15,7 @@ export interface Caller {
 export async function requireCaller(accessToken: string): Promise<Caller> {
   if (!accessToken) throw new Error("Unauthorized: sign in again.");
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { data, error } = await supabaseAdmin.auth.getUser(accessToken);
 
   if (error || !data.user) {
@@ -25,7 +25,7 @@ export async function requireCaller(accessToken: string): Promise<Caller> {
 }
 
 export async function assertStaffAdmin(caller: Caller): Promise<void> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { data, error } = await supabaseAdmin
     .from("user_roles")
     .select("role")

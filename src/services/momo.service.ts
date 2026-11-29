@@ -9,7 +9,7 @@
  * entered by staff and is never network-verified.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { MOMO_TYPES, type MomoNetwork, type MomoType } from "@/domain/momo";
 import { toDecimalString, type Money } from "@/domain/money";
 import { toMoney } from "./ledger.service";

@@ -6,7 +6,7 @@
  * that record must keep resolving, so the row is deactivated instead.
  */
 import { queryOptions } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import type {
   FxCurrencyForm,
   FxCurrencyRecord,

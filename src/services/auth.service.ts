@@ -7,7 +7,7 @@
  */
 import { queryOptions } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/services/backend-client";
 import { ROLES, type Role } from "@/domain/roles";
 import { normalizeEmail } from "@/domain/staff";
 
