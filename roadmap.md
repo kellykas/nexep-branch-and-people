@@ -1,4 +1,5 @@
 # Current work
+- [ ] Attach this remix to a database (no connection settings present: `.env` empty, `SUPABASE_URL` unset).
 - [x] Create staff profiles, branches, assignments, and protected roles.
 - [x] Connect staff sign-in and sign-out (Supabase Auth session, viewer roles and branches).
 - [x] Connect branch and employee management (create/edit branches, roles, branch access, deactivation).
@@ -9,6 +10,6 @@
 - [x] Ledger screen: trial balance, debit/credit totals, balanced check and recent journal lines, read-only behind `reports.view`.
 - [x] Execute the migrations and posting rules against a local PostgreSQL cluster (balanced/unbalanced, idempotent replay, reversals, role and branch scoping, raw-write guards).
 - [ ] Manual verification against the live Supabase project: sign in, open `/ledger`, then post the first opening balance and confirm the trial balance updates.
-- [ ] Account drilldown and date filtering on the ledger screen.
+- [x] Account drilldown and date filtering on the ledger screen.
 - [x] Audit trail table and `/audit` module.
 - [x] Phone menu, active page highlight, central sign-in gate.
