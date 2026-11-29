@@ -4,14 +4,14 @@
 |---|---|---|
 | 1 | Foundation: design system, app shell, login UI, dashboard (demo), module pages, domain + service layers, docs | Done |
 | 2 | Supabase: schema, auth, branches, employees, roles & permissions, RLS | In progress — staff access shipped, live verification pending |
-| 3 | Accounting engine: chart of accounts, double-entry ledger, posting functions, idempotency, audit trail; dashboard on live data | In progress — ledger engine shipped; dashboard still demo |
-| 4 | Forex Bureau + customers | |
-| 5 | Mobile Money (manual recording) | |
-| 6 | Cash & float management, reconciliation | |
-| 7 | Receipts (58mm / 80mm / A4 / PDF) | |
-| 8 | Reports, expenses, administration | In progress — settings, expenses and reports shipped; migrations must be applied |
-| 9 | PWA and desktop preparation | |
-| 10 | Testing, security review, deployment | |
+| 3 | Accounting engine: chart of accounts, double-entry ledger, posting functions, idempotency, audit trail; dashboard on live data | Done — ledger engine and live dashboard shipped; account drilldown and date filtering on `/ledger` still open |
+| 4 | Forex Bureau + customers | Done — buying, selling, rates, inventory, corrections and deletions; customer records and identification |
+| 5 | Mobile Money (manual recording) | Done — manual MTN/Airtel recording, per-network and per-currency floats, corrections and reversals |
+| 6 | Cash & float management, reconciliation | In progress — read-only overview of tills, safes and float per branch; till/safe management and approval workflows not built |
+| 7 | Receipts (58mm / 80mm / A4 / PDF) | Done — 58mm, 80mm and A4 receipt sheets, printed or saved as PDF from the browser |
+| 8 | Reports, expenses, administration | In progress — settings, expenses, reports, customer requests and audit trail shipped; expense approvals still open |
+| 9 | PWA and desktop preparation | Not started — no manifest or offline support |
+| 10 | Testing, security review, deployment | In progress — 245 unit tests pass; security review and publishing still open |
 
 ## Delivered in Phase 2
 
