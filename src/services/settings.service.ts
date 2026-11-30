@@ -61,7 +61,6 @@ export async function getSettings(): Promise<CompanySettings> {
   const { data, error } = await supabase
     .from("company_settings")
     .select("*")
-    .eq("id", true)
     .maybeSingle();
   if (error) throw new Error(settingsErrorMessage(error.message));
   if (!data) throw new Error("Company settings have not been initialised for this deployment.");
@@ -69,6 +68,11 @@ export async function getSettings(): Promise<CompanySettings> {
 }
 
 export async function updateSettings(input: CompanySettingsForm): Promise<void> {
+  // One settings row per company: write only the caller's own row.
+  const { data: companyId, error: companyError } = await supabase.rpc("current_company_id");
+  if (companyError) throw new Error(settingsErrorMessage(companyError.message));
+  if (!companyId) throw new Error("Your account is not attached to a company.");
+
   const { error } = await supabase
     .from("company_settings")
     .update({
@@ -85,7 +89,7 @@ export async function updateSettings(input: CompanySettingsForm): Promise<void> 
       receipt_footer: input.receiptFooter,
       fiscal_year_start_month: input.fiscalYearStartMonth,
     })
-    .eq("id", true);
+    .eq("company_id", companyId);
   if (error) throw new Error(settingsErrorMessage(error.message));
 }
 

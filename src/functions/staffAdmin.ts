@@ -24,6 +24,43 @@ export async function requireCaller(accessToken: string): Promise<Caller> {
   return { userId: data.user.id };
 }
 
+/** The calling administrator's company. */
+export async function callerCompanyId(caller: Caller): Promise<string> {
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
+  const { data, error } = await supabaseAdmin
+    .from("profiles")
+    .select("company_id")
+    .eq("id", caller.userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+
+  const companyId = (data as { company_id: string | null } | null)?.company_id;
+  if (!companyId) throw new Error("Your account is not attached to a company.");
+  return companyId;
+}
+
+/**
+ * Refuses to touch an employee outside the caller's company. Without this a
+ * company administrator could pass another company's user id and reset its
+ * password or delete the account.
+ */
+export async function assertSameCompany(caller: Caller, userId: string): Promise<string> {
+  const companyId = await callerCompanyId(caller);
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
+  const { data, error } = await supabaseAdmin
+    .from("profiles")
+    .select("company_id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+
+  const target = (data as { company_id: string | null } | null)?.company_id;
+  if (target !== companyId) throw new Error("That employee belongs to another company.");
+  return companyId;
+}
+
 export async function assertStaffAdmin(caller: Caller): Promise<void> {
   const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { data, error } = await supabaseAdmin

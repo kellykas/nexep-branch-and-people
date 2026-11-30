@@ -88,6 +88,7 @@ export type Database = {
           id: string;
           updated_at: string;
           user_id: string;
+          company_id: string;
         };
         Insert: {
           branch_id: string;
@@ -95,6 +96,7 @@ export type Database = {
           id?: string;
           updated_at?: string;
           user_id: string;
+          company_id?: string;
         };
         Update: {
           branch_id?: string;
@@ -102,6 +104,7 @@ export type Database = {
           id?: string;
           updated_at?: string;
           user_id?: string;
+          company_id?: string;
         };
         Relationships: [
           {
@@ -129,6 +132,7 @@ export type Database = {
           id: string;
           name: string;
           updated_at: string;
+          company_id: string;
         };
         Insert: {
           active?: boolean;
@@ -138,6 +142,7 @@ export type Database = {
           id?: string;
           name: string;
           updated_at?: string;
+          company_id?: string;
         };
         Update: {
           active?: boolean;
@@ -147,6 +152,7 @@ export type Database = {
           id?: string;
           name?: string;
           updated_at?: string;
+          company_id?: string;
         };
         Relationships: [];
       };
@@ -159,7 +165,7 @@ export type Database = {
           currency_codes: string[];
           email: string;
           fiscal_year_start_month: number;
-          id: boolean;
+          company_id: string;
           legal_name: string;
           logo_url: string;
           phone: string;
@@ -178,7 +184,7 @@ export type Database = {
           currency_codes?: string[];
           email?: string;
           fiscal_year_start_month?: number;
-          id?: boolean;
+          company_id: string;
           legal_name?: string;
           logo_url?: string;
           phone?: string;
@@ -197,7 +203,7 @@ export type Database = {
           currency_codes?: string[];
           email?: string;
           fiscal_year_start_month?: number;
-          id?: boolean;
+          company_id?: string;
           legal_name?: string;
           logo_url?: string;
           phone?: string;
@@ -1076,6 +1082,7 @@ export type Database = {
           photo_path: string | null;
           staff_code: string | null;
           updated_at: string;
+          company_id: string | null;
         };
         Insert: {
           active?: boolean;
@@ -1089,6 +1096,7 @@ export type Database = {
           photo_path?: string | null;
           staff_code?: string | null;
           updated_at?: string;
+          company_id?: string | null;
         };
         Update: {
           active?: boolean;
@@ -1102,6 +1110,7 @@ export type Database = {
           photo_path?: string | null;
           staff_code?: string | null;
           updated_at?: string;
+          company_id?: string | null;
         };
         Relationships: [];
       };
@@ -1112,6 +1121,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"];
           updated_at: string;
           user_id: string;
+          company_id: string;
         };
         Insert: {
           created_at?: string;
@@ -1119,6 +1129,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
           user_id: string;
+          company_id?: string;
         };
         Update: {
           created_at?: string;
@@ -1126,6 +1137,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
           user_id?: string;
+          company_id?: string;
         };
         Relationships: [];
       };
@@ -1158,6 +1170,10 @@ export type Database = {
       };
     };
     Functions: {
+      current_company_id: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
       allocate_momo_staff_float: {
         Args: {
           _amount: number;

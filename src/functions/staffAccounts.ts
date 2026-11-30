@@ -14,7 +14,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { ROLES, type Role } from "@/domain/roles";
-import { assertStaffAdmin, requireCaller } from "./staffAdmin";
+import { assertSameCompany, assertStaffAdmin, callerCompanyId, requireCaller } from "./staffAdmin";
 
 const ROLE_SET = new Set<string>(ROLES);
 const MIN_PASSWORD = 8;
@@ -70,31 +70,37 @@ function friendlyAuthError(message: string): string {
   return message;
 }
 
-/** One company, one branch: everyone is scoped to it automatically. */
-async function assignSingleBranch(userId: string): Promise<void> {
+/** One branch per company: everyone is scoped to it automatically. */
+async function assignSingleBranch(userId: string, companyId: string): Promise<void> {
   const { supabaseAdmin } = await import("@/services/backend-client.server");
 
   const { data: branch } = await supabaseAdmin
     .from("branches")
     .select("id")
+    .eq("company_id", companyId)
     .eq("active", true)
     .order("code")
     .limit(1)
     .maybeSingle();
 
-  await supabaseAdmin.from("branch_assignments").delete().eq("user_id", userId);
+  await supabaseAdmin
+    .from("branch_assignments")
+    .delete()
+    .eq("user_id", userId)
+    .eq("company_id", companyId);
   if (branch) {
     await supabaseAdmin
       .from("branch_assignments")
-      .insert({ user_id: userId, branch_id: branch.id });
+      .insert({ company_id: companyId, user_id: userId, branch_id: branch.id });
   }
 }
 
-async function staffAdminCount(): Promise<number> {
+async function staffAdminCount(companyId: string): Promise<number> {
   const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { count, error } = await supabaseAdmin
     .from("user_roles")
     .select("user_id", { count: "exact", head: true })
+    .eq("company_id", companyId)
     .in("role", ["super_admin", "company_owner"]);
   if (error) throw new Error(error.message);
   return count ?? 0;
@@ -114,15 +120,18 @@ export const createStaffAccountFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ userId: string }> => {
     const caller = await requireCaller(data.accessToken);
     await assertStaffAdmin(caller);
+    const companyId = await callerCompanyId(caller);
     const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     if (data.displayName.length < 2) throw new Error("Enter the employee's full name.");
 
+    // The company travels in the metadata so the profile trigger lands the new
+    // employee in the administrator's company, not a default one.
     const created = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
-      user_metadata: { display_name: data.displayName },
+      user_metadata: { display_name: data.displayName, company_id: companyId },
     });
     if (created.error || !created.data.user) {
       throw new Error(friendlyAuthError(created.error?.message ?? "Could not create the account."));
@@ -133,16 +142,22 @@ export const createStaffAccountFn = createServerFn({ method: "POST" })
     await supabaseAdmin
       .from("profiles")
       .upsert(
-        { id: userId, display_name: data.displayName, email: data.email, active: true },
+        {
+          id: userId,
+          display_name: data.displayName,
+          email: data.email,
+          active: true,
+          company_id: companyId,
+        },
         { onConflict: "id" },
       );
 
     await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
     await supabaseAdmin
       .from("user_roles")
-      .insert(data.roles.map((role) => ({ user_id: userId, role })));
+      .insert(data.roles.map((role) => ({ company_id: companyId, user_id: userId, role })));
 
-    await assignSingleBranch(userId);
+    await assignSingleBranch(userId, companyId);
 
     return { userId };
   });
@@ -166,12 +181,14 @@ export const updateStaffAccountFn = createServerFn({ method: "POST" })
     if (data.displayName.length < 2) throw new Error("Enter the employee's full name.");
 
     const isSelf = data.userId === caller.userId;
+    const companyId = await assertSameCompany(caller, data.userId);
     const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     const { data: currentRoles, error: roleError } = await supabaseAdmin
       .from("user_roles")
       .select("role")
-      .eq("user_id", data.userId);
+      .eq("user_id", data.userId)
+      .eq("company_id", companyId);
     if (roleError) throw new Error(roleError.message);
 
     const wasAdmin = (currentRoles ?? []).some(
@@ -184,7 +201,7 @@ export const updateStaffAccountFn = createServerFn({ method: "POST" })
     if (isSelf && (!data.active || !staysAdmin)) {
       throw new Error("You cannot deactivate yourself or remove your own administrator role.");
     }
-    if (wasAdmin && !staysAdmin && (await staffAdminCount()) <= 1) {
+    if (wasAdmin && !staysAdmin && (await staffAdminCount(companyId)) <= 1) {
       throw new Error("The company needs at least one administrator. Appoint another first.");
     }
 
@@ -204,9 +221,9 @@ export const updateStaffAccountFn = createServerFn({ method: "POST" })
     await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
     await supabaseAdmin
       .from("user_roles")
-      .insert(data.roles.map((role) => ({ user_id: data.userId, role })));
+      .insert(data.roles.map((role) => ({ company_id: companyId, user_id: data.userId, role })));
 
-    await assignSingleBranch(data.userId);
+    await assignSingleBranch(data.userId, companyId);
   });
 
 export const deleteStaffAccountFn = createServerFn({ method: "POST" })
@@ -223,24 +240,34 @@ export const deleteStaffAccountFn = createServerFn({ method: "POST" })
     if (!data.userId) throw new Error("Choose an employee.");
     if (data.userId === caller.userId) throw new Error("You cannot delete your own account.");
 
+    const companyId = await assertSameCompany(caller, data.userId);
     const { supabaseAdmin } = await import("@/services/backend-client.server");
 
     const { data: currentRoles, error: roleError } = await supabaseAdmin
       .from("user_roles")
       .select("role")
-      .eq("user_id", data.userId);
+      .eq("user_id", data.userId)
+      .eq("company_id", companyId);
     if (roleError) throw new Error(roleError.message);
 
     const wasAdmin = (currentRoles ?? []).some(
       (row) => row.role === "super_admin" || row.role === "company_owner",
     );
-    if (wasAdmin && (await staffAdminCount()) <= 1) {
+    if (wasAdmin && (await staffAdminCount(companyId)) <= 1) {
       throw new Error("The company needs at least one administrator. Appoint another first.");
     }
 
     // Remove the access rows first: a sign-in with no profile is worse than none.
-    await supabaseAdmin.from("branch_assignments").delete().eq("user_id", data.userId);
-    await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
+    await supabaseAdmin
+      .from("branch_assignments")
+      .delete()
+      .eq("user_id", data.userId)
+      .eq("company_id", companyId);
+    await supabaseAdmin
+      .from("user_roles")
+      .delete()
+      .eq("user_id", data.userId)
+      .eq("company_id", companyId);
     await supabaseAdmin.from("profiles").delete().eq("id", data.userId);
 
     const removed = await supabaseAdmin.auth.admin.deleteUser(data.userId);
