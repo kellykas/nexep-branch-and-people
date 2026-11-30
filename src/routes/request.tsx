@@ -16,13 +16,13 @@ export const Route = createFileRoute("/request")({
       {
         name: "description",
         content:
-          "Ask for foreign exchange, mobile money or account help and follow the answer in one thread.",
+          "Ask for mobile money help and follow the answer in one thread.",
       },
       { property: "og:title", content: "Request a service — FinDesk" },
       {
         property: "og:description",
         content:
-          "Ask for foreign exchange, mobile money or account help and follow the answer in one thread.",
+          "Ask for mobile money help and follow the answer in one thread.",
       },
     ],
   }),

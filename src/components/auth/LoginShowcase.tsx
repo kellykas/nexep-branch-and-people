@@ -1,7 +1,7 @@
 import { t } from "@/domain/i18n";
 
 /** What the product covers, listed on the brand panel. Labels only, no figures. */
-const COVERAGE = ["Cash", "Float", "Forex", "Mobile money"] as const;
+const COVERAGE = ["Cash", "Float", "Mobile money"] as const;
 
 const DOTS = Array.from({ length: 25 }, (_, index) => `dot-${index}`);
 

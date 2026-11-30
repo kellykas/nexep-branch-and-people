@@ -217,7 +217,7 @@ function DashboardContent() {
               </p>
               <p>
                 {t(
-                  "Figures appear as soon as you record your first transaction: an expense or income, a forex trade, or a mobile money entry.",
+                  "Figures appear as soon as you record your first transaction: an expense or income, or a mobile money entry.",
                 )}
               </p>
             </div>

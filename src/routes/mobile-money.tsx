@@ -5,6 +5,11 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { t } from "@/domain/i18n";
 import { MomoDialog, type MomoFormValues } from "@/components/mobile-money/MomoDialog";
+import { MomoSplitDialog } from "@/components/mobile-money/MomoSplitDialog";
+import {
+  CancelPendingDialog,
+  HoldWithdrawalDialog,
+} from "@/components/mobile-money/MomoPendingDialogs";
 import {
   MomoReceiptDialog,
   type MomoReceiptData,
@@ -41,12 +46,20 @@ import {
 import { can } from "@/domain/access";
 import { useSession } from "@/hooks/use-session";
 import {
+  cancelPendingMomoWithdrawal,
+  collectPendingMomoWithdrawal,
   correctMomo,
+  createPendingMomoWithdrawal,
   momoErrorMessage,
   momoQuery,
+  pendingMomoQuery,
   recordMomo,
+  recordMomoSplit,
   reverseMomo,
+  type CreatePendingMomoInput,
   type MomoRecord,
+  type PendingMomoWithdrawal,
+  type RecordMomoSplitInput,
 } from "@/services/momo.service";
 import {
   deleteMomoNetwork,
@@ -164,8 +177,12 @@ function MobileMoney() {
   // Everyone sees their own float; an administrator sees every employee's.
   const floatPositions = useQuery({ ...staffFloatPositionsQuery, enabled: allowed });
   const staff = useQuery({ ...staffQuery, enabled: canAllocate });
+  const pending = useQuery({ ...pendingMomoQuery, enabled: allowed });
   const queryClient = useQueryClient();
   const [recordForm, setRecordForm] = useState(false);
+  const [splitForm, setSplitForm] = useState(false);
+  const [holdForm, setHoldForm] = useState(false);
+  const [cancelling, setCancelling] = useState<PendingMomoWithdrawal | null>(null);
   const [reversing, setReversing] = useState<MomoRecord | null>(null);
   const [correcting, setCorrecting] = useState<MomoRecord | null>(null);
   const [floatForm, setFloatForm] = useState(false);
@@ -348,6 +365,50 @@ function MobileMoney() {
     onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
   });
 
+  const saveSplit = useMutation({
+    mutationFn: (values: Omit<RecordMomoSplitInput, "idempotencyKey">) =>
+      recordMomoSplit({ ...values, idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => {
+      toast.success("Split withdrawal recorded. Both floats were debited in one transaction.");
+      void queryClient.invalidateQueries({ queryKey: ["momo"] });
+      void queryClient.invalidateQueries({ queryKey: ["ledger"] });
+      setSplitForm(false);
+    },
+    onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
+  });
+
+  const holdWithdrawal = useMutation({
+    mutationFn: (values: CreatePendingMomoInput) => createPendingMomoWithdrawal(values),
+    onSuccess: () => {
+      toast.success("Withdrawal held. Confirm the collection when the customer comes to collect it.");
+      void queryClient.invalidateQueries({ queryKey: ["momo-pending-withdrawals"] });
+      setHoldForm(false);
+    },
+    onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
+  });
+
+  const collectWithdrawal = useMutation({
+    mutationFn: (pendingId: string) => collectPendingMomoWithdrawal(pendingId),
+    onSuccess: () => {
+      toast.success("Collection confirmed. The withdrawal is posted to the ledger.");
+      void queryClient.invalidateQueries({ queryKey: ["momo-pending-withdrawals"] });
+      void queryClient.invalidateQueries({ queryKey: ["momo"] });
+      void queryClient.invalidateQueries({ queryKey: ["ledger"] });
+    },
+    onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
+  });
+
+  const cancelWithdrawal = useMutation({
+    mutationFn: (input: { pendingId: string; reason: string }) =>
+      cancelPendingMomoWithdrawal(input.pendingId, input.reason),
+    onSuccess: () => {
+      toast.success("Held withdrawal cancelled. Nothing was posted.");
+      void queryClient.invalidateQueries({ queryKey: ["momo-pending-withdrawals"] });
+      setCancelling(null);
+    },
+    onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
+  });
+
   const allocateFloat = useMutation({
     mutationFn: (values: {
       userId: string;
@@ -490,9 +551,17 @@ function MobileMoney() {
           "Record agency deposits and withdrawals. Network references are entered by staff, never verified with the network.",
         )}
         actions={
-          <Button size="sm" onClick={() => setRecordForm(true)}>
-            Record transaction
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setSplitForm(true)}>
+              Split withdrawal
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setHoldForm(true)}>
+              Hold withdrawal
+            </Button>
+            <Button size="sm" onClick={() => setRecordForm(true)}>
+              Record transaction
+            </Button>
+          </div>
         }
       />
 
@@ -518,6 +587,70 @@ function MobileMoney() {
         />
         <StatCard label="Commission" value={formatMoney(money(commission, BASE_CURRENCY))} />
       </div>
+
+      <SectionCard title="Held withdrawals awaiting collection">
+        {pending.isPending && (
+          <p className="px-4 py-6 text-sm text-muted-foreground">Loading held withdrawals…</p>
+        )}
+        {pending.isError && (
+          <p className="px-4 py-6 text-sm text-destructive">
+            Could not load held withdrawals: {pending.error.message}
+          </p>
+        )}
+        {!pending.isPending && !pending.isError && (pending.data ?? []).length === 0 && (
+          <p className="px-4 py-6 text-sm text-muted-foreground">No withdrawals are waiting.</p>
+        )}
+        {(pending.data ?? []).length > 0 && (
+          <DataTable
+            rows={pending.data ?? []}
+            rowKey={(row) => row.id}
+            columns={[
+              { header: "Held on", cell: (row) => day(row.createdAt.slice(0, 10)) },
+              {
+                header: "Network",
+                cell: (row) => networkNames.get(row.network) ?? momoNetworkLabel(row.network),
+              },
+              {
+                header: "Amount",
+                align: "right",
+                cell: (row) => <AmountCell ugx={row.amount} />,
+              },
+              {
+                header: "Customer",
+                cell: (row) =>
+                  (row.customerId ? customerNames.get(row.customerId) : row.customerRef) ??
+                  "Walk-in",
+              },
+              {
+                header: "Actions",
+                align: "right",
+                cell: (row) => (
+                  <div className="flex justify-end gap-2">
+                    {allowed && (
+                      <Button
+                        size="sm"
+                        disabled={collectWithdrawal.isPending}
+                        onClick={() => collectWithdrawal.mutate(row.id)}
+                      >
+                        Confirm collection
+                      </Button>
+                    )}
+                    {allowed && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setCancelling(row)}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </SectionCard>
 
       <SectionCard
         title="Mobile money transactions"
@@ -981,6 +1114,44 @@ function MobileMoney() {
       </p>
 
       {/* Mounted only while open, so the form always starts blank. */}
+      {holdForm && (
+        <HoldWithdrawalDialog
+          branches={branchOptions}
+          customers={customerOptions}
+          networks={networkOptions}
+          open
+          saving={holdWithdrawal.isPending}
+          onOpenChange={setHoldForm}
+          onSave={(values) => holdWithdrawal.mutate(values)}
+        />
+      )}
+
+      {cancelling && (
+        <CancelPendingDialog
+          open
+          saving={cancelWithdrawal.isPending}
+          onOpenChange={(open) => {
+            if (!open) setCancelling(null);
+          }}
+          onConfirm={(reason) =>
+            cancelWithdrawal.mutate({ pendingId: cancelling.id, reason })
+          }
+        />
+      )}
+
+      {splitForm && (
+        <MomoSplitDialog
+          branches={branchOptions}
+          customers={customerOptions}
+          networks={networkOptions}
+          foreignRates={foreignRateOptions}
+          open
+          saving={saveSplit.isPending}
+          onOpenChange={setSplitForm}
+          onSave={(values) => saveSplit.mutate(values)}
+        />
+      )}
+
       {recordForm && (
         <MomoDialog
           branches={branchOptions}

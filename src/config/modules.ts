@@ -6,7 +6,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
   BookOpen,
-  ArrowLeftRight,
   Smartphone,
   Wallet,
   Users,
@@ -23,7 +22,6 @@ import type { Permission } from "@/domain/roles";
 export interface AppModule {
   path:
     | "/"
-    | "/forex"
     | "/mobile-money"
     | "/cash"
     | "/customers"
@@ -53,16 +51,6 @@ export const MODULES: AppModule[] = [
     group: "Overview",
     permission: "dashboard.view",
     phase: 3,
-    plannedFeatures: [],
-  },
-  {
-    path: "/forex",
-    title: "Forex Bureau",
-    description: "Buy and sell foreign currency, manage rates and inventory.",
-    icon: ArrowLeftRight,
-    group: "Operations",
-    permission: "forex.transact",
-    phase: 4,
     plannedFeatures: [],
   },
   {

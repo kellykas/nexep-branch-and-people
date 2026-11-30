@@ -25,12 +25,12 @@ export const Route = createFileRoute("/staff-portal")({
       { title: "Sign in — FinDesk" },
       {
         name: "description",
-        content: "Sign in to FinDesk to manage forex and mobile money operations.",
+        content: "Sign in to FinDesk to manage mobile money operations.",
       },
       { property: "og:title", content: "Sign in — FinDesk" },
       {
         property: "og:description",
-        content: "Sign in to FinDesk to manage forex and mobile money operations.",
+        content: "Sign in to FinDesk to manage mobile money operations.",
       },
       // The staff portal is for staff. Keep it out of search results so a
       // customer looking up the company never finds a login form first.

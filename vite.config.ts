@@ -11,7 +11,7 @@ export default defineConfig({
   vite: {
     plugins: [VitePWA({
       strategies: "generateSW",
-      outDir: "dist/client",
+      outDir: ".output/public",
       filename: "sw.js",
       injectRegister: null,
       registerType: "autoUpdate",

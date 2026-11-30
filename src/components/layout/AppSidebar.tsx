@@ -13,7 +13,6 @@ import { LanguageToggle } from "./LanguageToggle";
 import {
   LayoutDashboard,
   BookOpen,
-  ArrowLeftRight,
   Smartphone,
   Wallet,
   Users,
@@ -48,13 +47,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: BookOpen,
     group: "Oversight",
     permission: "reports.view",
-  },
-  {
-    path: "/forex",
-    title: "Forex Bureau",
-    icon: ArrowLeftRight,
-    group: "Operations",
-    permission: "forex.transact",
   },
   {
     path: "/mobile-money",
@@ -143,7 +135,7 @@ export function AppSidebar() {
         <BrandMark />
         <div className="leading-tight">
           <h2 className="truncate text-base font-semibold tracking-tight">{appName}</h2>
-          <p className="text-[11px] text-muted-foreground">{t("Forex & Mobile Money")}</p>
+          <p className="text-[11px] text-muted-foreground">{t("Mobile Money")}</p>
         </div>
       </div>
 

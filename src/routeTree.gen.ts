@@ -15,7 +15,6 @@ import { Route as CashRouteImport } from './routes/cash'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as EmployeesRouteImport } from './routes/employees'
 import { Route as ExpensesRouteImport } from './routes/expenses'
-import { Route as ForexRouteImport } from './routes/forex'
 import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MobileMoneyRouteImport } from './routes/mobile-money'
@@ -58,11 +57,6 @@ const EmployeesRoute = EmployeesRouteImport.update({
 const ExpensesRoute = ExpensesRouteImport.update({
   id: '/expenses',
   path: '/expenses',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ForexRoute = ForexRouteImport.update({
-  id: '/forex',
-  path: '/forex',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LedgerRoute = LedgerRouteImport.update({
@@ -138,7 +132,6 @@ export interface FileRoutesByFullPath {
   '/customers': typeof CustomersRoute
   '/employees': typeof EmployeesRoute
   '/expenses': typeof ExpensesRoute
-  '/forex': typeof ForexRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
@@ -160,7 +153,6 @@ export interface FileRoutesByTo {
   '/customers': typeof CustomersRoute
   '/employees': typeof EmployeesRoute
   '/expenses': typeof ExpensesRoute
-  '/forex': typeof ForexRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
@@ -182,7 +174,6 @@ export interface FileRoutesById {
   '/customers': typeof CustomersRoute
   '/employees': typeof EmployeesRoute
   '/expenses': typeof ExpensesRoute
-  '/forex': typeof ForexRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
@@ -206,7 +197,6 @@ export interface FileRouteTypes {
     | '/customers'
     | '/employees'
     | '/expenses'
-    | '/forex'
     | '/ledger'
     | '/login'
     | '/mobile-money'
@@ -228,7 +218,6 @@ export interface FileRouteTypes {
     | '/customers'
     | '/employees'
     | '/expenses'
-    | '/forex'
     | '/ledger'
     | '/login'
     | '/mobile-money'
@@ -249,7 +238,6 @@ export interface FileRouteTypes {
     | '/customers'
     | '/employees'
     | '/expenses'
-    | '/forex'
     | '/ledger'
     | '/login'
     | '/mobile-money'
@@ -272,7 +260,6 @@ export interface RootRouteChildren {
   CustomersRoute: typeof CustomersRoute
   EmployeesRoute: typeof EmployeesRoute
   ExpensesRoute: typeof ExpensesRoute
-  ForexRoute: typeof ForexRoute
   LedgerRoute: typeof LedgerRoute
   LoginRoute: typeof LoginRoute
   MobileMoneyRoute: typeof MobileMoneyRoute
@@ -328,13 +315,6 @@ declare module '@tanstack/react-router' {
       path: '/expenses'
       fullPath: '/expenses'
       preLoaderRoute: typeof ExpensesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forex': {
-      id: '/forex'
-      path: '/forex'
-      fullPath: '/forex'
-      preLoaderRoute: typeof ForexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ledger': {
@@ -451,7 +431,6 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersRoute: CustomersRoute,
   EmployeesRoute: EmployeesRoute,
   ExpensesRoute: ExpensesRoute,
-  ForexRoute: ForexRoute,
   LedgerRoute: LedgerRoute,
   LoginRoute: LoginRoute,
   MobileMoneyRoute: MobileMoneyRoute,

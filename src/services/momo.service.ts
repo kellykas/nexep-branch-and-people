@@ -187,6 +187,148 @@ export async function recordMomo(input: RecordMomoInput): Promise<string> {
   return data as string;
 }
 
+export interface RecordMomoSplitInput {
+  network: string;
+  branchId: string;
+  /** The UGX cash paid out, commission included. */
+  ugxAmount: Money;
+  /** The single commission, charged on the total UGX value. */
+  commission: Money;
+  foreignCurrency: string;
+  foreignAmount: string;
+  customerId: string | null;
+  customerRef: string;
+  networkRef: string;
+  notes: string;
+  entryDate: string;
+  idempotencyKey: string;
+}
+
+/** Pays a withdrawal partly in UGX and partly in a foreign currency, in one transaction. */
+export async function recordMomoSplit(input: RecordMomoSplitInput): Promise<{ ugx: string; foreign: string }> {
+  const client = supabase as unknown as RpcClient;
+  const { data, error } = await client.rpc("record_momo_withdrawal_split", {
+    _network: input.network,
+    _branch_id: input.branchId,
+    _ugx_amount: toDecimalString(input.ugxAmount),
+    _commission: toDecimalString(input.commission),
+    _foreign_currency: input.foreignCurrency,
+    _foreign_amount: input.foreignAmount,
+    _customer_id: input.customerId,
+    _customer_ref: input.customerRef,
+    _network_ref: input.networkRef,
+    _notes: input.notes,
+    _entry_date: input.entryDate,
+    _idempotency_key: input.idempotencyKey,
+  });
+  if (error) throw new Error(momoErrorMessage(error.message));
+  return data as { ugx: string; foreign: string };
+}
+
+export interface PendingMomoWithdrawal {
+  id: string;
+  network: MomoNetwork;
+  amount: Money;
+  commission: Money;
+  branchId: string;
+  customerId: string | null;
+  customerRef: string;
+  networkRef: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface PendingMomoRow {
+  id: string;
+  network: string;
+  amount: string | number;
+  commission: string | number;
+  branch_id: string;
+  customer_id: string | null;
+  customer_ref: string;
+  network_ref: string;
+  notes: string;
+  created_at: string;
+}
+
+export function mapPendingMomoRow(row: PendingMomoRow): PendingMomoWithdrawal {
+  return {
+    id: row.id,
+    network: row.network,
+    amount: toMoney(row.amount),
+    commission: toMoney(row.commission),
+    branchId: row.branch_id,
+    customerId: row.customer_id,
+    customerRef: row.customer_ref,
+    networkRef: row.network_ref,
+    notes: row.notes,
+    createdAt: row.created_at,
+  };
+}
+
+/** Withdrawals held for collection. Pending rows are not in the ledger yet. */
+export async function listPendingMomoWithdrawals(): Promise<PendingMomoWithdrawal[]> {
+  const { data, error } = await supabase
+    .from("momo_pending_withdrawals")
+    .select("id, network, amount, commission, branch_id, customer_id, customer_ref, network_ref, notes, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(momoErrorMessage(error.message));
+  return ((data ?? []) as unknown as PendingMomoRow[]).map(mapPendingMomoRow);
+}
+
+export const pendingMomoQuery = queryOptions({
+  queryKey: ["momo-pending-withdrawals"] as const,
+  queryFn: listPendingMomoWithdrawals,
+});
+
+export interface CreatePendingMomoInput {
+  network: string;
+  branchId: string;
+  /** The UGX cash to be paid out when collected, commission included. */
+  amount: Money;
+  commission: Money;
+  customerId: string | null;
+  customerRef: string;
+  networkRef: string;
+  notes: string;
+}
+
+/** Holds a withdrawal for later collection. Nothing is posted to the ledger yet. */
+export async function createPendingMomoWithdrawal(input: CreatePendingMomoInput): Promise<string> {
+  const client = supabase as unknown as RpcClient;
+  const { data, error } = await client.rpc("create_pending_momo_withdrawal", {
+    _network: input.network,
+    _amount: toDecimalString(input.amount),
+    _commission: toDecimalString(input.commission),
+    _branch_id: input.branchId,
+    _customer_id: input.customerId,
+    _customer_ref: input.customerRef,
+    _network_ref: input.networkRef,
+    _notes: input.notes,
+  });
+  if (error) throw new Error(momoErrorMessage(error.message));
+  return data as string;
+}
+
+/** Confirms the customer collected the cash. Posts the withdrawal to the ledger now. */
+export async function collectPendingMomoWithdrawal(pendingId: string): Promise<string> {
+  const client = supabase as unknown as RpcClient;
+  const { data, error } = await client.rpc("collect_pending_momo_withdrawal", { _pending_id: pendingId });
+  if (error) throw new Error(momoErrorMessage(error.message));
+  return data as string;
+}
+
+/** Drops a held withdrawal that will not be collected. Posts nothing. */
+export async function cancelPendingMomoWithdrawal(pendingId: string, reason: string): Promise<void> {
+  const client = supabase as unknown as RpcClient;
+  const { error } = await client.rpc("cancel_pending_momo_withdrawal", {
+    _pending_id: pendingId,
+    _reason: reason,
+  });
+  if (error) throw new Error(momoErrorMessage(error.message));
+}
+
 export interface CorrectMomoInput extends RecordMomoInput {
   /** The transaction being corrected; it is reversed, never edited. */
   momoId: string;

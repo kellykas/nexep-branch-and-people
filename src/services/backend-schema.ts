@@ -885,6 +885,69 @@ export type Database = {
         };
         Relationships: [];
       };
+      momo_pending_withdrawals: {
+        Row: {
+          amount: number;
+          branch_id: string;
+          cancel_reason: string;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          collected_at: string | null;
+          collected_by: string | null;
+          commission: number;
+          created_at: string;
+          created_by: string | null;
+          customer_id: string | null;
+          customer_ref: string;
+          id: string;
+          momo_transaction_id: string | null;
+          network: string;
+          network_ref: string;
+          notes: string;
+          status: string;
+        };
+        Insert: {
+          amount: number;
+          branch_id: string;
+          cancel_reason?: string;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          collected_at?: string | null;
+          collected_by?: string | null;
+          commission?: number;
+          created_at?: string;
+          created_by?: string | null;
+          customer_id?: string | null;
+          customer_ref?: string;
+          id?: string;
+          momo_transaction_id?: string | null;
+          network: string;
+          network_ref?: string;
+          notes?: string;
+          status?: string;
+        };
+        Update: {
+          amount?: number;
+          branch_id?: string;
+          cancel_reason?: string;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          collected_at?: string | null;
+          collected_by?: string | null;
+          commission?: number;
+          created_at?: string;
+          created_by?: string | null;
+          customer_id?: string | null;
+          customer_ref?: string;
+          id?: string;
+          momo_transaction_id?: string | null;
+          network?: string;
+          network_ref?: string;
+          notes?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
       momo_staff_floats: {
         Row: {
           amount: number;

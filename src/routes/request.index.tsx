@@ -28,7 +28,7 @@ const EMPTY_FORM = {
   customerName: "",
   phone: "",
   email: "",
-  service: "forex",
+  service: "mobile_money",
   message: "",
 };
 

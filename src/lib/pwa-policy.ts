@@ -22,5 +22,5 @@ export function canRegisterAppWorker(input: {
 
 /** Only session-free app shells, never public token pages, APIs or auth callbacks. */
 export function isCacheableAppPath(pathname: string): boolean {
-  return /^\/(?:ledger|forex|mobile-money|cash|customers|employees|expenses|reports|audit|settings|requests|staff-portal)?\/?$/.test(pathname);
+  return /^\/(?:ledger|mobile-money|cash|customers|employees|expenses|reports|audit|settings|requests|staff-portal)?\/?$/.test(pathname);
 }

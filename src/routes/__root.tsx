@@ -134,12 +134,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "FinDesk" },
       {
         name: "description",
-        content: "Forex Bureau and Mobile Money agency management for Uganda.",
+                  content: "Mobile Money agency management for Uganda.",
       },
       { property: "og:title", content: "FinDesk" },
       {
         property: "og:description",
-        content: "Forex Bureau and Mobile Money agency management for Uganda.",
+                  content: "Mobile Money agency management for Uganda.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

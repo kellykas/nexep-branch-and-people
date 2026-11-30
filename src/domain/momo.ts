@@ -100,6 +100,79 @@ export const momoSchema = z
 export type MomoInput = z.infer<typeof momoSchema>;
 
 /**
+ * A withdrawal paid partly in UGX and partly in a foreign currency, recorded as
+ * one transaction. The commission is charged once, on the total UGX value, and
+ * is taken from the UGX leg.
+ */
+export const momoSplitSchema = z
+  .object({
+    network: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9_]{2,20}$/, "Choose a mobile money network"),
+    foreignCurrency: z
+      .string()
+      .trim()
+      .regex(/^[A-Z]{3}$/, "Choose a foreign currency")
+      .refine((value) => value !== BASE_CURRENCY, "Choose a foreign currency"),
+    foreignAmount: z.string().trim(),
+    ugxAmount: amountField("Enter a UGX amount greater than zero", false),
+    commission: amountField("Enter a valid commission (0 or more)", true),
+    branchId: z.string().min(1, "Select a branch"),
+    customerId: z
+      .string()
+      .refine((value) => value === "" || UUID.test(value), "Select a valid customer"),
+    customerRef: z.string().trim().max(80, "Customer reference can have at most 80 characters"),
+    networkRef: z.string().trim().max(40, "Network reference can have at most 40 characters"),
+    notes: z.string().trim().max(300, "Notes can have at most 300 characters"),
+    entryDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
+      .refine((value) => value <= todayUtcDate(), "Entry date cannot be in the future"),
+  })
+  .refine(
+    (data) => MOMO_FOREIGN_AMOUNT.test(data.foreignAmount) && Number(data.foreignAmount) > 0,
+    { message: "Enter a foreign amount greater than zero", path: ["foreignAmount"] },
+  )
+  .refine(
+    (data) =>
+      (parseLedgerAmount(data.ugxAmount)?.minor ?? 0n) >
+      (parseLedgerAmount(data.commission)?.minor ?? 0n),
+    { message: "Commission must be less than the UGX amount", path: ["commission"] },
+  );
+export type MomoSplitInput = z.infer<typeof momoSplitSchema>;
+
+/**
+ * A withdrawal held for later collection. It is UGX only and posts nothing until
+ * the customer collects the cash; the date is when it is collected.
+ */
+export const momoPendingSchema = z
+  .object({
+    network: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9_]{2,20}$/, "Choose a mobile money network"),
+    amount: amountField("Enter an amount greater than zero", false),
+    commission: amountField("Enter a valid commission (0 or more)", true),
+    branchId: z.string().min(1, "Select a branch"),
+    customerId: z
+      .string()
+      .refine((value) => value === "" || UUID.test(value), "Select a valid customer"),
+    customerRef: z.string().trim().max(80, "Customer reference can have at most 80 characters"),
+    networkRef: z.string().trim().max(40, "Network reference can have at most 40 characters"),
+    notes: z.string().trim().max(300, "Notes can have at most 300 characters"),
+  })
+  .refine(
+    (data) =>
+      (parseLedgerAmount(data.amount)?.minor ?? 0n) >
+      (parseLedgerAmount(data.commission)?.minor ?? 0n),
+    { message: "Commission must be less than the withdrawal amount", path: ["commission"] },
+  );
+export type MomoPendingInput = z.infer<typeof momoPendingSchema>;
+
+/**
  * A reversal always states why. Four characters is enough to rule out an empty
  * or accidental confirmation while staying usable for a busy teller.
  */

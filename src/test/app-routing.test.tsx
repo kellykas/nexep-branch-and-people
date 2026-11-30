@@ -22,7 +22,6 @@ describe("App routing", () => {
     "/employees",
     "/ledger",
     "/customers",
-    "/forex",
     "/mobile-money",
     "/cash",
     "/expenses",

@@ -4,6 +4,7 @@ import {
   MAX_MESSAGE_LENGTH,
   isAwaitingStaff,
   isRequestStatus,
+  isOfferedServiceKind,
   isServiceKind,
   normalizeNewRequest,
   serviceLabel,
@@ -15,8 +16,8 @@ const valid = {
   customerName: "Sarah Nakato",
   phone: "+256 700 123 456",
   email: "Sarah@Example.com",
-  service: "forex",
-  message: "I need the dollar rate for 500 USD today.",
+  service: "mobile_money",
+  message: "I need to withdraw 500,000 UGX from MTN today.",
 };
 
 describe("service requests", () => {
@@ -54,6 +55,13 @@ describe("service requests", () => {
     expect(isServiceKind("loans")).toBe(false);
     expect(serviceLabel("mobile_money")).toBe("Mobile money");
     expect(serviceLabel("loans")).toBe("Something else");
+    expect(serviceLabel("forex")).toBe("Foreign exchange");
+  });
+
+  it("offers only mobile money and other current services for new requests", () => {
+    expect(isOfferedServiceKind("forex")).toBe(false);
+    expect(isOfferedServiceKind("mobile_money")).toBe(true);
+    expect(validateNewRequest({ ...valid, service: "forex" })).toMatch(/service/i);
   });
 
   it("knows which requests still need a member of staff", () => {

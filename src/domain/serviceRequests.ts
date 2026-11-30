@@ -7,9 +7,12 @@
  * checks exist to answer without a round trip and to name the field at fault.
  */
 
-/** What a customer can ask for. The codes are stored in the database. */
+/**
+ * What a customer can ask for now. The codes are stored in the database.
+ * Foreign exchange is no longer offered; its code stays readable so requests
+ * already stored with it still show a proper label.
+ */
 export const SERVICE_KINDS = [
-  { code: "forex", label: "Foreign exchange", hint: "Buy or sell currency" },
   { code: "mobile_money", label: "Mobile money", hint: "MTN or Airtel deposits and withdrawals" },
   { code: "cash_transfer", label: "Cash transfer", hint: "Send or receive money" },
   { code: "account", label: "Account & documents", hint: "Statements, ID cards or KYC" },
@@ -18,15 +21,30 @@ export const SERVICE_KINDS = [
 
 export type ServiceKind = (typeof SERVICE_KINDS)[number]["code"];
 
+/** Requests stored before foreign exchange was removed. Read-only: never offered. */
+const LEGACY_SERVICE_LABELS: Record<string, string> = {
+  forex: "Foreign exchange",
+};
+
 const SERVICE_CODES = SERVICE_KINDS.map((kind) => kind.code);
 
+/** True for any code the app can display, including legacy stored codes. */
 export function isServiceKind(value: string): value is ServiceKind {
-  return (SERVICE_CODES as readonly string[]).includes(value);
+  return (SERVICE_CODES as readonly string[]).includes(value) || value in LEGACY_SERVICE_LABELS;
 }
 
 /** Falls back to "Something else" rather than printing a raw database code. */
 export function serviceLabel(value: string): string {
-  return SERVICE_KINDS.find((kind) => kind.code === value)?.label ?? "Something else";
+  return (
+    SERVICE_KINDS.find((kind) => kind.code === value)?.label ??
+    LEGACY_SERVICE_LABELS[value] ??
+    "Something else"
+  );
+}
+
+/** Only what the public form may send. Legacy codes are rejected for new requests. */
+export function isOfferedServiceKind(value: string): boolean {
+  return (SERVICE_CODES as readonly string[]).includes(value);
 }
 
 export const REQUEST_STATUSES = ["waiting", "answered", "closed"] as const;
@@ -82,7 +100,7 @@ export function validateNewRequest(input: NewServiceRequestInput): string | null
     if (value.email.length > MAX_EMAIL_LENGTH) return "Keep your email under 120 characters.";
     if (!EMAIL_PATTERN.test(value.email)) return "That email address does not look right.";
   }
-  if (!isServiceKind(value.service)) return "Choose the service you need.";
+  if (!isOfferedServiceKind(value.service)) return "Choose the service you need.";
   if (value.message.length < 5) return "Tell us what you need in a few words.";
   if (value.message.length > MAX_MESSAGE_LENGTH) return "Keep your message under 2000 characters.";
   return null;
