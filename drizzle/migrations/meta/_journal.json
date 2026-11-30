@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796044765247,
+      "tag": "0000_findesk_staff_and_ledger",
+      "breakpoints": true
+    }
+  ]
 }
