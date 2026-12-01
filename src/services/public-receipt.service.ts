@@ -139,7 +139,7 @@ export async function getPublicReceipt(
   const client = supabase as unknown as RpcClient;
   const [receiptRes, companyRes] = await Promise.all([
     client.rpc("get_public_receipt", { _kind: kind, _id: id }),
-    client.rpc("get_public_receipt_company", {}),
+    client.rpc("get_public_receipt_company", { _kind: kind, _id: id }),
   ]);
   if (receiptRes.error) throw new Error(receiptRes.error.message);
   if (companyRes.error) throw new Error(companyRes.error.message);
