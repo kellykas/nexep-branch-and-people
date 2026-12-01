@@ -40,6 +40,13 @@ interface TenantTable {
   betaRows: number;
 }
 
+/**
+ * Tables that carry a company_id without being tenant data. The platform audit
+ * trail records actions about a company, including after it is deleted; it is
+ * not readable by companies and must not be held to tenant isolation rules.
+ */
+const NOT_TENANT_TABLES = new Set(["platform_audit_log"]);
+
 /** Every tenant table, with the API privileges and fixture row counts. */
 async function tenantTableStatus(): Promise<TenantTable[]> {
   const tables = await db.ownerQuery<{ table: string }>(`
@@ -58,32 +65,34 @@ async function tenantTableStatus(): Promise<TenantTable[]> {
   `);
 
   return Promise.all(
-    tables.map(async ({ table }) => {
-      const privileges = await db.ownerQuery<{
-        readable: boolean;
-        updatable: boolean;
-        deletable: boolean;
-        alpha_rows: number;
-        beta_rows: number;
-      }>(
-        `select
+    tables
+      .filter(({ table }) => !NOT_TENANT_TABLES.has(table))
+      .map(async ({ table }) => {
+        const privileges = await db.ownerQuery<{
+          readable: boolean;
+          updatable: boolean;
+          deletable: boolean;
+          alpha_rows: number;
+          beta_rows: number;
+        }>(
+          `select
            has_table_privilege('authenticated', $1, 'SELECT') as readable,
            has_table_privilege('authenticated', $1, 'UPDATE') as updatable,
            has_table_privilege('authenticated', $1, 'DELETE') as deletable,
            (select count(*)::int from public.${table} where company_id = $2) as alpha_rows,
            (select count(*)::int from public.${table} where company_id = $3) as beta_rows`,
-        [`public.${table}`, COMPANIES.alpha, COMPANIES.beta],
-      );
-      const row = privileges[0]!;
-      return {
-        table,
-        readable: row.readable,
-        updatable: row.updatable,
-        deletable: row.deletable,
-        alphaRows: row.alpha_rows,
-        betaRows: row.beta_rows,
-      };
-    }),
+          [`public.${table}`, COMPANIES.alpha, COMPANIES.beta],
+        );
+        const row = privileges[0]!;
+        return {
+          table,
+          readable: row.readable,
+          updatable: row.updatable,
+          deletable: row.deletable,
+          alphaRows: row.alpha_rows,
+          betaRows: row.beta_rows,
+        };
+      }),
   );
 }
 
@@ -124,7 +133,8 @@ describe("reads", () => {
     for (const status of statuses) {
       const own = await beta.count(status.table, "company_id = $1", [COMPANIES.beta]);
       const foreign = await beta.count(status.table, "company_id = $1", [COMPANIES.alpha]);
-      if (own !== status.betaRows) problems.push(`${status.table}: Beta sees ${own}/${status.betaRows}`);
+      if (own !== status.betaRows)
+        problems.push(`${status.table}: Beta sees ${own}/${status.betaRows}`);
       if (foreign !== 0) problems.push(`${status.table}: Beta sees ${foreign} Alpha rows`);
     }
     expect(problems).toEqual([]);
@@ -164,7 +174,9 @@ describe("reads", () => {
     expect(settings).toHaveLength(1);
     expect(settings[0]?.tax_number).toBe("TIN-ALPHA");
 
-    const branches = await alpha.query<{ code: string }>("select code from public.branches order by code");
+    const branches = await alpha.query<{ code: string }>(
+      "select code from public.branches order by code",
+    );
     expect(branches.map((row) => row.code)).toEqual(["MAIN", "UP"]);
 
     const betaBranch = await alpha.count("branches", "id = $1", [FIXTURE.betaBranch]);
@@ -218,7 +230,8 @@ describe("writes", () => {
             where company_id = $1 returning 1 as touched`,
           [COMPANIES.beta],
         );
-        if (updated.length !== 0) problems.push(`${status.table}: Alpha updated ${updated.length} Beta rows`);
+        if (updated.length !== 0)
+          problems.push(`${status.table}: Alpha updated ${updated.length} Beta rows`);
         const betaStill = await db.ownerQuery<{ n: number }>(
           `select count(*)::int as n from public.${status.table} where company_id = $1`,
           [COMPANIES.beta],
@@ -232,7 +245,8 @@ describe("writes", () => {
           `delete from public.${status.table} where company_id = $1 returning 1 as touched`,
           [COMPANIES.beta],
         );
-        if (deleted.length !== 0) problems.push(`${status.table}: Alpha deleted ${deleted.length} Beta rows`);
+        if (deleted.length !== 0)
+          problems.push(`${status.table}: Alpha deleted ${deleted.length} Beta rows`);
         const betaStill = await db.ownerQuery<{ n: number }>(
           `select count(*)::int as n from public.${status.table} where company_id = $1`,
           [COMPANIES.beta],
@@ -261,7 +275,9 @@ describe("writes", () => {
         [COMPANIES.beta],
       ),
     ).rejects.toThrow(/row-level security/);
-    expect(await db.ownerQuery("select 1 from public.branches where code = 'BAD1'")).toHaveLength(0);
+    expect(await db.ownerQuery("select 1 from public.branches where code = 'BAD1'")).toHaveLength(
+      0,
+    );
   });
 
   it("refuses to move a row into another company", async () => {

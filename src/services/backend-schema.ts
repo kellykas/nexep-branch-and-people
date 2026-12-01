@@ -174,6 +174,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      platform_audit_log: {
+        Row: {
+          action: string;
+          actor_email: string | null;
+          actor_id: string | null;
+          company_id: string | null;
+          detail: Json;
+          id: number;
+          occurred_at: string;
+        };
+        Insert: {
+          action: string;
+          actor_email?: string | null;
+          actor_id?: string | null;
+          company_id?: string | null;
+          detail?: Json;
+          id?: number;
+          occurred_at?: string;
+        };
+        Update: {
+          action?: string;
+          actor_email?: string | null;
+          actor_id?: string | null;
+          company_id?: string | null;
+          detail?: Json;
+          id?: number;
+          occurred_at?: string;
+        };
+        Relationships: [];
+      };
       branches: {
         Row: {
           active: boolean;
@@ -1224,6 +1254,27 @@ export type Database = {
       current_company_id: {
         Args: Record<string, never>;
         Returns: string;
+      };
+      platform_company_directory: {
+        Args: Record<string, never>;
+        Returns: {
+          active: boolean;
+          admin_email: string | null;
+          branch_count: number;
+          created_at: string;
+          id: string;
+          name: string;
+          slug: string;
+          staff_count: number;
+        }[];
+      };
+      platform_export_company: {
+        Args: { _company_id: string };
+        Returns: Json;
+      };
+      platform_purge_company: {
+        Args: { _company_id: string; _confirmation: string };
+        Returns: Json;
       };
       is_platform_staff: {
         Args: Record<string, never>;

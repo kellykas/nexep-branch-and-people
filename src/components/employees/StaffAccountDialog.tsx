@@ -12,8 +12,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ROLES, ROLE_LABELS, type Role } from "@/domain/roles";
+import { assignableRoles, ROLE_LABELS, type Role } from "@/domain/roles";
 import { staffAccountSchema, type StaffAccountInput } from "@/domain/staff";
+import { useSession } from "@/hooks/use-session";
 
 interface Props {
   open: boolean;
@@ -24,6 +25,8 @@ interface Props {
 
 /** Creates a new employee sign-in. Only staff admins can open this. */
 export function StaffAccountDialog({ open, saving, onOpenChange, onSave }: Props) {
+  const { viewer } = useSession();
+  const roles = assignableRoles(viewer?.roles ?? []);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -111,7 +114,7 @@ export function StaffAccountDialog({ open, saving, onOpenChange, onSave }: Props
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Roles</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {ROLES.map((role) => (
+              {roles.map((role) => (
                 <div key={role} className="flex items-center gap-2">
                   <Checkbox
                     id={`new-role-${role}`}

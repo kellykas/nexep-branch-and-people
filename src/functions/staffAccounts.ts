@@ -14,7 +14,13 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { ROLES, type Role } from "@/domain/roles";
-import { assertSameCompany, assertStaffAdmin, callerCompanyId, requireCaller } from "./staffAdmin";
+import {
+  assertCanGrantRoles,
+  assertSameCompany,
+  assertStaffAdmin,
+  callerCompanyId,
+  requireCaller,
+} from "./staffAdmin";
 
 const ROLE_SET = new Set<string>(ROLES);
 const MIN_PASSWORD = 8;
@@ -120,6 +126,7 @@ export const createStaffAccountFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ userId: string }> => {
     const caller = await requireCaller(data.accessToken);
     await assertStaffAdmin(caller);
+    await assertCanGrantRoles(caller, data.roles);
     const companyId = await callerCompanyId(caller);
     const { supabaseAdmin } = await import("@/services/backend-client.server");
 
@@ -139,18 +146,16 @@ export const createStaffAccountFn = createServerFn({ method: "POST" })
 
     const userId = created.data.user.id;
 
-    await supabaseAdmin
-      .from("profiles")
-      .upsert(
-        {
-          id: userId,
-          display_name: data.displayName,
-          email: data.email,
-          active: true,
-          company_id: companyId,
-        },
-        { onConflict: "id" },
-      );
+    await supabaseAdmin.from("profiles").upsert(
+      {
+        id: userId,
+        display_name: data.displayName,
+        email: data.email,
+        active: true,
+        company_id: companyId,
+      },
+      { onConflict: "id" },
+    );
 
     await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
     await supabaseAdmin
@@ -177,6 +182,7 @@ export const updateStaffAccountFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<void> => {
     const caller = await requireCaller(data.accessToken);
     await assertStaffAdmin(caller);
+    await assertCanGrantRoles(caller, data.roles);
     if (!data.userId) throw new Error("Choose an employee.");
     if (data.displayName.length < 2) throw new Error("Enter the employee's full name.");
 

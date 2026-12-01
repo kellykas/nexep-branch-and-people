@@ -14,8 +14,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { ROLES, ROLE_LABELS, type Role } from "@/domain/roles";
+import { assignableRoles, ROLE_LABELS, type Role } from "@/domain/roles";
 import { staffUpdateSchema, type StaffUpdateInput } from "@/domain/staff";
+import { useSession } from "@/hooks/use-session";
 import type { StaffMember } from "@/services/staff.service";
 
 interface Props {
@@ -33,9 +34,13 @@ interface Props {
  * them.
  */
 export function StaffAccessDialog({ staff, open, saving, onOpenChange, onSave, onDelete }: Props) {
+  const { viewer } = useSession();
+  const roles = assignableRoles(viewer?.roles ?? []);
   const [displayName, setDisplayName] = useState(staff.displayName);
   const [active, setActive] = useState(staff.active);
-  const [selectedRoles, setSelectedRoles] = useState<Role[]>(staff.roles);
+  const [selectedRoles, setSelectedRoles] = useState<Role[]>(
+    staff.roles.filter((role) => roles.includes(role)),
+  );
   const [password, setPassword] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +105,7 @@ export function StaffAccessDialog({ staff, open, saving, onOpenChange, onSave, o
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Roles</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {ROLES.map((role) => (
+              {roles.map((role) => (
                 <div key={role} className="flex items-center gap-2">
                   <Checkbox
                     id={`role-${role}`}

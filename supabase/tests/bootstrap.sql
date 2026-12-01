@@ -33,6 +33,11 @@ BEGIN
   END IF;
 END $$;
 
+-- Local clusters can be reused between runs, so an earlier service_role may
+-- exist without its production attribute. Set it explicitly: the platform
+-- server functions write through this role and rely on it bypassing RLS.
+ALTER ROLE service_role BYPASSRLS;
+
 GRANT anon, authenticated, service_role TO authenticator;
 GRANT anon, authenticated, service_role TO CURRENT_USER;
 

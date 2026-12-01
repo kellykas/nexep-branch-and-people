@@ -16,18 +16,51 @@ const mock = vi.hoisted(() => {
   const ALPHA_TELLER = "aaaaaaaa-0000-0000-0000-000000000002";
   const BETA_TELLER = "bbbbbbbb-0000-0000-0000-000000000002";
   const NO_COMPANY = "dddddddd-0000-0000-0000-000000000004";
+  const OWNER = "aaaaaaaa-0000-0000-0000-000000000003";
 
   type Row = Record<string, unknown>;
 
   const initial: Record<string, Row[]> = {
     profiles: [
-      { id: ADMIN, company_id: ALPHA, display_name: "Alice Admin", email: "alice@alpha.test", active: true },
-      { id: ALPHA_TELLER, company_id: ALPHA, display_name: "Tom Teller", email: "tom@alpha.test", active: true },
-      { id: BETA_TELLER, company_id: BETA, display_name: "Bea Teller", email: "bea@beta.test", active: true },
-      { id: NO_COMPANY, company_id: null, display_name: "Una Attached", email: "una@none.test", active: true },
+      {
+        id: ADMIN,
+        company_id: ALPHA,
+        display_name: "Alice Admin",
+        email: "alice@alpha.test",
+        active: true,
+      },
+      {
+        id: ALPHA_TELLER,
+        company_id: ALPHA,
+        display_name: "Tom Teller",
+        email: "tom@alpha.test",
+        active: true,
+      },
+      {
+        id: BETA_TELLER,
+        company_id: BETA,
+        display_name: "Bea Teller",
+        email: "bea@beta.test",
+        active: true,
+      },
+      {
+        id: NO_COMPANY,
+        company_id: null,
+        display_name: "Una Attached",
+        email: "una@none.test",
+        active: true,
+      },
+      {
+        id: OWNER,
+        company_id: ALPHA,
+        display_name: "Olivia Owner",
+        email: "olivia@alpha.test",
+        active: true,
+      },
     ],
     user_roles: [
       { user_id: ADMIN, company_id: ALPHA, role: "super_admin" },
+      { user_id: OWNER, company_id: ALPHA, role: "company_owner" },
       { user_id: ALPHA_TELLER, company_id: ALPHA, role: "forex_teller" },
       { user_id: BETA_TELLER, company_id: BETA, role: "forex_teller" },
     ],
@@ -102,7 +135,9 @@ const mock = vi.hoisted(() => {
     private run() {
       if (this.op === "select") {
         const rows = this.rows();
-        return this.countMode ? { data: null, count: rows.length, error: null } : { data: rows, error: null };
+        return this.countMode
+          ? { data: null, count: rows.length, error: null }
+          : { data: rows, error: null };
       }
 
       writes.push(`${this.table}.${this.op}`);
@@ -138,6 +173,7 @@ const mock = vi.hoisted(() => {
       getUser: async (token: string) => {
         if (token === "token-admin") return { data: { user: { id: ADMIN } }, error: null };
         if (token === "token-teller") return { data: { user: { id: ALPHA_TELLER } }, error: null };
+        if (token === "token-owner") return { data: { user: { id: OWNER } }, error: null };
         return { data: { user: null }, error: { message: "invalid token" } };
       },
       admin: {
@@ -178,13 +214,14 @@ const mock = vi.hoisted(() => {
   }
 
   return {
-    ids: { ALPHA, BETA, ADMIN, ALPHA_TELLER, BETA_TELLER, NO_COMPANY },
+    ids: { ALPHA, BETA, ADMIN, OWNER, ALPHA_TELLER, BETA_TELLER, NO_COMPANY },
     profiles: () => db["profiles"] ?? [],
     writes,
     supabaseAdmin,
     chain,
     reset() {
-      for (const table of Object.keys(initial)) db[table] = structuredClone(initial[table] as Row[]);
+      for (const table of Object.keys(initial))
+        db[table] = structuredClone(initial[table] as Row[]);
       writes.length = 0;
     },
   };
@@ -233,7 +270,9 @@ describe("company guards", () => {
   });
 
   it("refuses a caller that is not attached to a company", async () => {
-    await expect(callerCompanyId({ userId: NO_COMPANY })).rejects.toThrow(/not attached to a company/i);
+    await expect(callerCompanyId({ userId: NO_COMPANY })).rejects.toThrow(
+      /not attached to a company/i,
+    );
   });
 
   it("accepts an employee of the caller's company", async () => {
@@ -293,6 +332,28 @@ describe("updateStaffAccountFn", () => {
     );
 
     expect(mock.writes).toEqual([]);
+  });
+
+  it("stops a company owner granting the super admin role", async () => {
+    await expect(
+      invoke(
+        updateStaffAccountFn,
+        updateInput(ALPHA_TELLER, { accessToken: "token-owner", roles: ["super_admin"] }),
+      ),
+    ).rejects.toThrow(/only a super admin can grant/i);
+
+    expect(mock.writes).toEqual([]);
+  });
+
+  it("lets a company owner grant ordinary roles", async () => {
+    await expect(
+      invoke(
+        updateStaffAccountFn,
+        updateInput(ALPHA_TELLER, { accessToken: "token-owner", roles: ["branch_manager"] }),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(mock.writes).toContain("user_roles.insert");
   });
 
   it("still updates an employee of the caller's own company", async () => {

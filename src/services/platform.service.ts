@@ -1,17 +1,24 @@
 /**
  * Platform company administration.
  *
- * Reads are ordinary browser queries: RLS lets platform staff see every company
- * while everyone else sees only their own. The write goes through a server
- * function because it must create a sign-in with the service role.
+ * Reads go through a security-definer directory function so the browser gets
+ * company names and counts, never every tenant's staff rows. Writes and exports
+ * go through server functions because they need the service role to create
+ * sign-ins, issue recovery links, or delete a company.
  */
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/services/backend-client";
 import {
   createCompanyFn,
+  createCompanySetupLinkFn,
+  exportCompanyFn,
+  purgeCompanyFn,
   setCompanyActiveFn,
   type CompanyActiveResult,
+  type CompanyExport,
+  type CompanySetupLink,
   type CreatedCompany,
+  type PurgedCompany,
 } from "@/functions/platform";
 import { currentAccessToken } from "./staff.service";
 
@@ -23,6 +30,7 @@ export interface PlatformCompany {
   createdAt: string;
   staffCount: number;
   branchCount: number;
+  adminEmail: string | null;
 }
 
 export interface NewCompanyInput {
@@ -30,40 +38,26 @@ export interface NewCompanyInput {
   slug: string;
   adminName: string;
   adminEmail: string;
-  password: string;
 }
 
-function countByCompany(rows: { company_id: string | null }[] | null): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const row of rows ?? []) {
-    if (!row.company_id) continue;
-    counts.set(row.company_id, (counts.get(row.company_id) ?? 0) + 1);
-  }
-  return counts;
-}
-
+/**
+ * Counts come from the database. The old version selected every profile and
+ * branch row in the browser and tallied them client-side, which downloaded the
+ * whole platform's staff directory to one tab.
+ */
 export async function listCompanies(): Promise<PlatformCompany[]> {
-  const [companies, profiles, branches] = await Promise.all([
-    supabase.from("companies").select("id, name, slug, active, created_at").order("name"),
-    supabase.from("profiles").select("company_id"),
-    supabase.from("branches").select("company_id"),
-  ]);
+  const { data, error } = await supabase.rpc("platform_company_directory");
+  if (error) throw new Error(error.message);
 
-  if (companies.error) throw new Error(companies.error.message);
-  if (profiles.error) throw new Error(profiles.error.message);
-  if (branches.error) throw new Error(branches.error.message);
-
-  const staff = countByCompany(profiles.data);
-  const branchCounts = countByCompany(branches.data);
-
-  return (companies.data ?? []).map((company) => ({
+  return (data ?? []).map((company) => ({
     id: company.id,
     name: company.name,
     slug: company.slug,
     active: company.active,
     createdAt: company.created_at,
-    staffCount: staff.get(company.id) ?? 0,
-    branchCount: branchCounts.get(company.id) ?? 0,
+    staffCount: company.staff_count,
+    branchCount: company.branch_count,
+    adminEmail: company.admin_email,
   }));
 }
 
@@ -80,7 +74,31 @@ export async function setCompanyActive(
   companyId: string,
   active: boolean,
 ): Promise<CompanyActiveResult> {
-  return setCompanyActiveFn({ data: { companyId, active, accessToken: await currentAccessToken() } });
+  return setCompanyActiveFn({
+    data: { companyId, active, accessToken: await currentAccessToken() },
+  });
+}
+
+/** Issues a fresh recovery link for the company's active administrator. */
+export async function createCompanySetupLink(companyId: string): Promise<CompanySetupLink> {
+  return createCompanySetupLinkFn({
+    data: { companyId, accessToken: await currentAccessToken() },
+  });
+}
+
+/** The complete per-company export, ready to save as a JSON file. */
+export async function exportCompany(companyId: string): Promise<CompanyExport> {
+  return exportCompanyFn({ data: { companyId, accessToken: await currentAccessToken() } });
+}
+
+/** Irreversible: requires the company's short name as confirmation. */
+export async function purgeCompany(
+  companyId: string,
+  confirmation: string,
+): Promise<PurgedCompany> {
+  return purgeCompanyFn({
+    data: { companyId, confirmation, accessToken: await currentAccessToken() },
+  });
 }
 
 export const platformCompaniesQuery = queryOptions({

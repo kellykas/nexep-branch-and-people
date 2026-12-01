@@ -61,6 +61,29 @@ export async function assertSameCompany(caller: Caller, userId: string): Promise
   return companyId;
 }
 
+/**
+ * A company owner may appoint managers and tellers, but not create another
+ * company-level super admin: that role can delete company history. Only an
+ * existing super admin can hand it on. Platform roles are not in the company
+ * role vocabulary at all, so `readRoles` already refuses them.
+ */
+export async function assertCanGrantRoles(caller: Caller, roles: readonly string[]): Promise<void> {
+  if (!roles.includes("super_admin")) return;
+
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
+  const { data, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", caller.userId);
+
+  if (error) throw new Error(error.message);
+
+  const callerRoles = ((data ?? []) as { role: string }[]).map((row) => row.role);
+  if (!callerRoles.includes("super_admin")) {
+    throw new Error("Only a super admin can grant the super admin role.");
+  }
+}
+
 export async function assertStaffAdmin(caller: Caller): Promise<void> {
   const { supabaseAdmin } = await import("@/services/backend-client.server");
   const { data, error } = await supabaseAdmin

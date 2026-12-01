@@ -151,3 +151,11 @@ export function isStaffAdmin(roles: readonly Role[]): boolean {
 export function isSuperAdmin(roles: readonly Role[]): boolean {
   return roles.includes("super_admin");
 }
+
+/**
+ * Roles the signed-in administrator may hand out. Cosmetic: the server function
+ * enforces the same ceiling, so hiding the option is not the protection.
+ */
+export function assignableRoles(callerRoles: readonly Role[]): readonly Role[] {
+  return isSuperAdmin(callerRoles) ? ROLES : ROLES.filter((role) => role !== "super_admin");
+}

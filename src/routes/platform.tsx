@@ -12,7 +12,10 @@ import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/use-session";
 import {
   createCompany,
+  createCompanySetupLink,
+  exportCompany,
   platformCompaniesQuery,
+  purgeCompany,
   setCompanyActive,
   type NewCompanyInput,
   type PlatformCompany,
@@ -38,8 +41,13 @@ const EMPTY: NewCompanyInput = {
   slug: "",
   adminName: "",
   adminEmail: "",
-  password: "",
 };
+
+interface SetupLinkState {
+  companyName: string;
+  email: string;
+  link: string;
+}
 
 function Platform() {
   const { viewer } = useSession();
@@ -47,11 +55,17 @@ function Platform() {
   const companies = useQuery({ ...platformCompaniesQuery, enabled: allowed });
   const queryClient = useQueryClient();
   const [form, setForm] = useState<NewCompanyInput>(EMPTY);
+  const [setup, setSetup] = useState<SetupLinkState | null>(null);
 
   const create = useMutation({
     mutationFn: (input: NewCompanyInput) => createCompany(input),
     onSuccess: async (result) => {
-      toast.success(`Company created. ${result.adminEmail} can now sign in.`);
+      setSetup({
+        companyName: form.name,
+        email: result.adminEmail,
+        link: result.setupLink,
+      });
+      toast.success("Company created. Share the one-time setup link with its administrator.");
       setForm(EMPTY);
       await queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey });
     },
@@ -59,6 +73,72 @@ function Platform() {
       toast.error(error instanceof Error ? error.message : "Could not create the company.");
     },
   });
+
+  const recovery = useMutation({
+    mutationFn: (company: PlatformCompany) => createCompanySetupLink(company.id),
+    onSuccess: (result, company) => {
+      setSetup({ companyName: company.name, email: result.adminEmail, link: result.setupLink });
+      toast.success("New setup link created. It can be used once, then expires.");
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not create a setup link.");
+    },
+  });
+
+  async function copySetupLink() {
+    if (!setup) return;
+    try {
+      await navigator.clipboard.writeText(setup.link);
+      toast.success("Setup link copied.");
+    } catch {
+      toast.error("Could not copy. Select the link and copy it manually.");
+    }
+  }
+
+  const downloadExport = useMutation({
+    mutationFn: (companyId: string) => exportCompany(companyId),
+    onSuccess: ({ fileName, json }) => {
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${fileName}. Keep this file before deleting anything.`);
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not export the company.");
+    },
+  });
+
+  const purge = useMutation({
+    mutationFn: ({ companyId, confirmation }: { companyId: string; confirmation: string }) =>
+      purgeCompany(companyId, confirmation),
+    onSuccess: async (result) => {
+      toast.success(
+        `${result.name} deleted: ${result.deletedRows} row(s) and ${result.removedSignIns} sign-in(s) removed.`,
+      );
+      await queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey });
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not delete the company.");
+    },
+  });
+
+  function requestPurge(company: PlatformCompany) {
+    const typed = window.prompt(
+      `This permanently deletes ${company.name} and all of its books, staff and sign-ins. Export it first if you have not.\n\nType the short name "${company.slug}" to confirm:`,
+    );
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== company.slug.toLowerCase()) {
+      toast.error("The short name did not match. Nothing was deleted.");
+      return;
+    }
+    if (!window.confirm(`Delete ${company.name} permanently? This cannot be undone.`)) return;
+    purge.mutate({ companyId: company.id, confirmation: typed });
+  }
 
   const setActive = useMutation({
     mutationFn: ({ companyId, active }: { companyId: string; active: boolean }) =>
@@ -117,7 +197,13 @@ function Platform() {
           <form onSubmit={handleSubmit} className="grid gap-4 px-4 py-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="company-name">{t("Company name")}</Label>
-              <Input id="company-name" required maxLength={120} placeholder="Acme Forex Ltd" {...field("name")} />
+              <Input
+                id="company-name"
+                required
+                maxLength={120}
+                placeholder="Acme Forex Ltd"
+                {...field("name")}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="company-slug">{t("Short name")}</Label>
@@ -130,7 +216,9 @@ function Platform() {
                 {...field("slug")}
               />
               <p className="text-xs text-muted-foreground">
-                {t("Lowercase letters, digits and dashes. It identifies the company and cannot change later.")}
+                {t(
+                  "Lowercase letters, digits and dashes. It identifies the company and cannot change later.",
+                )}
               </p>
             </div>
             <div className="space-y-1.5">
@@ -139,21 +227,13 @@ function Platform() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="admin-email">{t("Administrator's email")}</Label>
-              <Input id="admin-email" type="email" required maxLength={200} {...field("adminEmail")} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-password">{t("First password")}</Label>
               <Input
-                id="admin-password"
-                type="password"
+                id="admin-email"
+                type="email"
                 required
-                minLength={8}
-                autoComplete="new-password"
-                {...field("password")}
+                maxLength={200}
+                {...field("adminEmail")}
               />
-              <p className="text-xs text-muted-foreground">
-                {t("At least 8 characters. Share it with the administrator; they can change it after signing in.")}
-              </p>
             </div>
             <div className="flex items-end">
               <Button type="submit" disabled={create.isPending}>
@@ -161,7 +241,34 @@ function Platform() {
               </Button>
             </div>
           </form>
+          <p className="px-4 pb-4 text-xs text-muted-foreground">
+            {t(
+              "No password is set here. After creating the company you get a one-time link to send to its administrator, who chooses their own password.",
+            )}
+          </p>
         </SectionCard>
+
+        {setup ? (
+          <SectionCard title={t("One-time setup link")}>
+            <div className="space-y-3 px-4 py-4">
+              <p className="text-sm">
+                {t("Send this link to")} <span className="font-medium">{setup.email}</span>{" "}
+                {t("for")} <span className="font-medium">{setup.companyName}</span>.{" "}
+                {t("It opens the password screen once and expires; issue a new one if it is lost.")}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  readOnly
+                  value={setup.link}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <Button type="button" onClick={copySetupLink}>
+                  {t("Copy link")}
+                </Button>
+              </div>
+            </div>
+          </SectionCard>
+        ) : null}
 
         <SectionCard title={t("All companies")}>
           {companies.isPending ? (
@@ -203,25 +310,60 @@ function Platform() {
                 {
                   header: "Actions",
                   cell: (company) => (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={company.active ? "outline" : "default"}
-                      disabled={setActive.isPending}
-                      onClick={() => {
-                        if (
-                          company.active &&
-                          !window.confirm(
-                            `Deactivate ${company.name}? Its staff will immediately lose access to its books and cannot post until it is reactivated.`,
-                          )
-                        ) {
-                          return;
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={downloadExport.isPending}
+                        onClick={() => downloadExport.mutate(company.id)}
+                      >
+                        {t("Export")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="text-destructive"
+                        disabled={purge.isPending}
+                        onClick={() => requestPurge(company)}
+                      >
+                        {t("Delete")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={recovery.isPending || !company.adminEmail}
+                        title={
+                          company.adminEmail
+                            ? t("Create a one-time password link for this company's administrator")
+                            : t("This company has no active administrator")
                         }
-                        setActive.mutate({ companyId: company.id, active: !company.active });
-                      }}
-                    >
-                      {company.active ? t("Deactivate") : t("Activate")}
-                    </Button>
+                        onClick={() => recovery.mutate(company)}
+                      >
+                        {t("Setup link")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={company.active ? "outline" : "default"}
+                        disabled={setActive.isPending}
+                        onClick={() => {
+                          if (
+                            company.active &&
+                            !window.confirm(
+                              `Deactivate ${company.name}? Its staff will immediately lose access to its books and cannot post until it is reactivated.`,
+                            )
+                          ) {
+                            return;
+                          }
+                          setActive.mutate({ companyId: company.id, active: !company.active });
+                        }}
+                      >
+                        {company.active ? t("Deactivate") : t("Activate")}
+                      </Button>
+                    </div>
                   ),
                 },
               ]}
