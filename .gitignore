@@ -37,3 +37,6 @@ dist-ssr
 # Local environment files (may hold keys)
 .env
 .env.local
+
+# Local toolchain installed for builds and DB tests
+.tools/
