@@ -73,16 +73,39 @@ Then sign out and back in (or reload) — the sidebar shows every module and the
 Employee account writes run on the server, so the deployment needs its own copies of these. Secrets
 belong in the host's dashboard, never in the repository.
 
+`.env.example` at the repository root is the committed list of every variable name the app reads.
+Copy it to `.env` (git-ignored) for local work, and use it as the checklist when filling in the
+host's dashboard. The names must match exactly: a build with an empty environment still succeeds
+and only fails later, in the browser, with "Missing Supabase environment variable(s)".
+
 | Variable                        | Where to find it                                                                                                                                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_SUPABASE_URL`             | Supabase → Settings → API → Project URL (`https://<ref>.supabase.co`). Baked into the browser bundle at build time.                                                                   |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase → Settings → API Keys → **Publishable key** (or the legacy `anon` key). Also baked in at build time.                                                                         |
 | `SUPABASE_URL`                  | The same project URL. The **unprefixed** name is what server functions read.                                                                                                          |
+| `SUPABASE_PUBLISHABLE_KEY`      | The same publishable key, without the `VITE_` prefix. Server-side rendering reads it, and server requests are routed through the runtime URL only when it matches the bundle's key.   |
 | `SUPABASE_SERVICE_ROLE_KEY`     | Supabase → Settings → **API Keys → Secret keys → `service_role`** (`sb_secret_…`), or on older dashboards **Settings → API → Project API keys → `service_role`** (a long `eyJ…` JWT). |
 
 In Vercel: project → **Settings → Environment Variables**, add each key for Production (and Preview if
 used), then **Deployments → Redeploy**. A variable only reaches a _new_ deployment, so an existing
 build keeps failing until it is rebuilt.
+
+Confirm the values reached the build rather than trusting the dashboard. Deploy, then read the
+browser bundle: the project reference must appear inside it.
+
+```bash
+url=https://<deployment-host>
+asset=$(curl -sS --compressed "$url/" | grep -oaE 'assets/backend-client-[A-Za-z0-9_-]+\.js' | head -1)
+echo "$asset"                                                # assets/backend-client-<hash>.js
+curl -sS --compressed "$url/$asset" | grep -ac '<project-ref>.supabase.co'   # 0 = no URL baked in
+```
+
+The `-a` flag matters: the page stream carries non-text bytes, and without it `grep` reports
+`binary file matches` instead of printing the asset name.
+
+If that count is `0`, the deployment was built without `VITE_SUPABASE_URL` — check the variable is set
+for the environment that was deployed (Production and Preview are separate) and that the deploy was not
+served from build cache.
 
 Never give the service-role key a `VITE_` prefix: that would compile it into the browser bundle. It
 bypasses row-level security entirely, so treat it like a password — roll it in Supabase if it is ever
