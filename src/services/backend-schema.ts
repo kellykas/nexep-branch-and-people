@@ -123,6 +123,57 @@ export type Database = {
           },
         ];
       };
+      companies: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          id: string;
+          legal_name: string;
+          name: string;
+          slug: string;
+          updated_at: string;
+        };
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          id?: string;
+          legal_name?: string;
+          name: string;
+          slug: string;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          id?: string;
+          legal_name?: string;
+          name?: string;
+          slug?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      platform_staff: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          role: "platform_owner" | "platform_admin" | "platform_support";
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          role?: "platform_owner" | "platform_admin" | "platform_support";
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          role?: "platform_owner" | "platform_admin" | "platform_support";
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       branches: {
         Row: {
           active: boolean;
@@ -1172,6 +1223,19 @@ export type Database = {
     Functions: {
       current_company_id: {
         Args: Record<string, never>;
+        Returns: string;
+      };
+      is_platform_staff: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      provision_company: {
+        Args: {
+          _admin_display_name: string;
+          _admin_user_id: string;
+          _name: string;
+          _slug: string;
+        };
         Returns: string;
       };
       allocate_momo_staff_float: {

@@ -16,8 +16,9 @@ import {
   FileBarChart,
   ShieldCheck,
   Settings,
+  Globe,
 } from "lucide-react";
-import type { Permission } from "@/domain/roles";
+import { can, type Permission, type Role } from "@/domain/roles";
 
 export interface AppModule {
   path:
@@ -31,15 +32,33 @@ export interface AppModule {
     | "/expenses"
     | "/reports"
     | "/audit"
-    | "/settings";
+    | "/settings"
+    | "/platform";
   title: string;
   description: string;
   icon: LucideIcon;
   group: "Overview" | "Operations" | "Administration" | "Oversight";
   permission: Permission;
+  /**
+   * Platform modules belong to the team running FinDesk, not to a company.
+   * No company role opens them; see `isModuleVisible`.
+   */
+  platformOnly?: boolean;
   /** Development phase in which the module becomes functional. */
   phase: number;
   plannedFeatures: string[];
+}
+
+/**
+ * Whether a viewer may open a module. Platform modules are outside every
+ * company's permission matrix, so only platform staff see them.
+ */
+export function isModuleVisible(
+  module: AppModule,
+  viewer: { roles: Role[]; platformStaff: boolean },
+): boolean {
+  if (module.platformOnly) return viewer.platformStaff;
+  return can(viewer.roles, module.permission);
 }
 
 export const MODULES: AppModule[] = [
@@ -162,6 +181,17 @@ export const MODULES: AppModule[] = [
       "Previous and new values",
       "Read-only access for auditors",
     ],
+  },
+  {
+    path: "/platform",
+    title: "Companies",
+    description: "Create companies and appoint their first administrator.",
+    icon: Globe,
+    group: "Administration",
+    permission: "settings.manage",
+    platformOnly: true,
+    phase: 10,
+    plannedFeatures: [],
   },
   {
     path: "/settings",

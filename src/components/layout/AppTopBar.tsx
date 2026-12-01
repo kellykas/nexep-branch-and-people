@@ -1,8 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { MODULES, type AppModule } from "@/config/modules";
-import { can } from "@/domain/roles";
+import { MODULES, isModuleVisible, type AppModule } from "@/config/modules";
 import { useLanguage } from "@/hooks/use-language";
 import { useSession } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
@@ -30,7 +29,7 @@ export function AppTopBar({ menuButton }: { menuButton?: ReactNode }) {
     if (!needle || !viewer) return [];
     return MODULES.filter(
       (module) =>
-        can(viewer.roles, module.permission) &&
+        isModuleVisible(module, viewer) &&
         [module.title, module.description, module.path].join(" ").toLowerCase().includes(needle),
     ).slice(0, 6);
   }, [query, viewer]);

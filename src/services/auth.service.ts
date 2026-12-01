@@ -26,6 +26,8 @@ export interface Viewer {
   active: boolean;
   roles: Role[];
   branches: ViewerBranch[];
+  /** Runs FinDesk itself, so the platform company screen is open to them. */
+  platformStaff: boolean;
 }
 
 export function authErrorMessage(message: string): string {
@@ -109,10 +111,11 @@ export async function claimInitialAdmin(): Promise<boolean> {
 }
 
 export async function loadViewer(userId: string, authEmail: string | null): Promise<Viewer | null> {
-  const [profileResult, rolesResult, assignmentsResult] = await Promise.all([
+  const [profileResult, rolesResult, assignmentsResult, platformResult] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", userId),
     supabase.from("branch_assignments").select("branch_id").eq("user_id", userId),
+    supabase.rpc("is_platform_staff"),
   ]);
 
   if (profileResult.error) throw new Error(profileResult.error.message);
@@ -150,6 +153,9 @@ export async function loadViewer(userId: string, authEmail: string | null): Prom
     active: profile.active,
     roles,
     branches,
+    // A database that predates the platform functions answers with an error;
+    // that only hides an extra screen, so it must never block signing in.
+    platformStaff: platformResult.data === true,
   };
 }
 

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AccessDenied } from "@/components/shared";
-import { MODULES } from "@/config/modules";
+import { MODULES, isModuleVisible } from "@/config/modules";
 import { PERMISSIONS, ROLE_PERMISSIONS, ROLES, can, isStaffAdmin } from "@/domain/roles";
 
 describe("module permissions", () => {
@@ -20,6 +20,18 @@ describe("module permissions", () => {
     }
   });
 
+  it("keeps platform modules away from every company role", () => {
+    const platformModules = MODULES.filter((module) => module.platformOnly);
+    expect(platformModules.length).toBeGreaterThan(0);
+
+    for (const module of platformModules) {
+      for (const role of ROLES) {
+        expect(isModuleVisible(module, { roles: [role], platformStaff: false })).toBe(false);
+      }
+      expect(isModuleVisible(module, { roles: [], platformStaff: true })).toBe(true);
+    }
+  });
+
   it("keeps route paths unique", () => {
     const paths = MODULES.map((module) => module.path);
     expect(new Set(paths).size).toBe(paths.length);
@@ -30,6 +42,7 @@ describe("signed-in page access by role", () => {
   it("lets the company owner and super admin open every page", () => {
     for (const role of ["company_owner", "super_admin"] as const) {
       for (const module of MODULES) {
+        if (module.platformOnly) continue;
         expect(can([role], module.permission)).toBe(true);
       }
     }
