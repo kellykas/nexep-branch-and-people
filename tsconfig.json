@@ -4,6 +4,8 @@
     "src/**/*.tsx",
     "vite.config.ts",
     "vitest.config.ts",
+    "vitest.db.config.ts",
+    "supabase/tests/**/*.ts",
     "eslint.config.js"
   ],
   "compilerOptions": {
