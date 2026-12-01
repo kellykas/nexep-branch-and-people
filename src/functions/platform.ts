@@ -24,10 +24,35 @@ export interface CreatedCompany {
   adminEmail: string;
 }
 
+export interface CompanyActiveResult {
+  companyId: string;
+  active: boolean;
+}
+
 function readText(value: unknown, max: number): string {
   return String(value ?? "")
     .trim()
     .slice(0, max);
+}
+
+/** Loads the caller and proves, on the server, that they manage the platform. */
+async function requirePlatformManager(accessToken: string) {
+  const caller = await requireCaller(accessToken);
+  const { supabaseAdmin } = await import("@/services/backend-client.server");
+
+  const { data: membership, error } = await supabaseAdmin
+    .from("platform_staff")
+    .select("role")
+    .eq("user_id", caller.userId)
+    .maybeSingle();
+  if (error) throw new Error("Could not verify platform access.");
+
+  const platformRole = (membership as { role?: string } | null)?.role;
+  if (!platformRole || !PLATFORM_ROLES.has(platformRole)) {
+    throw new Error("Only platform staff can manage companies.");
+  }
+
+  return { caller, supabaseAdmin };
 }
 
 function friendlyError(message: string): string {
@@ -67,20 +92,7 @@ export const createCompanyFn = createServerFn({ method: "POST" })
     return { name, slug, adminName, adminEmail, password, accessToken };
   })
   .handler(async ({ data }): Promise<CreatedCompany> => {
-    const caller = await requireCaller(data.accessToken);
-    const { supabaseAdmin } = await import("@/services/backend-client.server");
-
-    const { data: membership, error: roleError } = await supabaseAdmin
-      .from("platform_staff")
-      .select("role")
-      .eq("user_id", caller.userId)
-      .maybeSingle();
-    if (roleError) throw new Error("Could not verify platform access.");
-
-    const platformRole = (membership as { role?: string } | null)?.role;
-    if (!platformRole || !PLATFORM_ROLES.has(platformRole)) {
-      throw new Error("Only platform staff can create a company.");
-    }
+    const { supabaseAdmin } = await requirePlatformManager(data.accessToken);
 
     const created = await supabaseAdmin.auth.admin.createUser({
       email: data.adminEmail,
@@ -115,4 +127,42 @@ export const createCompanyFn = createServerFn({ method: "POST" })
     }
 
     return { companyId: String(companyId), adminEmail: data.adminEmail };
+  });
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Activates or deactivates one company. The server proves platform membership
+ * before the service-role update; deactivation then takes effect for that
+ * company's people on their next query, through current_company_id().
+ */
+export const setCompanyActiveFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const companyId = readText(data["companyId"], 36);
+    const active = data["active"];
+    const accessToken = readText(data["accessToken"], 4096);
+
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    if (!UUID_PATTERN.test(companyId)) throw new Error("Unknown company.");
+    if (typeof active !== "boolean") throw new Error("Choose whether the company is active.");
+
+    return { companyId, active, accessToken };
+  })
+  .handler(async ({ data }): Promise<CompanyActiveResult> => {
+    const { supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: updated, error } = await supabaseAdmin
+      .from("companies")
+      .update({ active: data.active })
+      .eq("id", data.companyId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error("That company no longer exists.");
+
+    return { companyId: data.companyId, active: data.active };
   });

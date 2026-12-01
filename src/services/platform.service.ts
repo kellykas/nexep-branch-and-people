@@ -7,7 +7,12 @@
  */
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/services/backend-client";
-import { createCompanyFn, type CreatedCompany } from "@/functions/platform";
+import {
+  createCompanyFn,
+  setCompanyActiveFn,
+  type CompanyActiveResult,
+  type CreatedCompany,
+} from "@/functions/platform";
 import { currentAccessToken } from "./staff.service";
 
 export interface PlatformCompany {
@@ -64,6 +69,18 @@ export async function listCompanies(): Promise<PlatformCompany[]> {
 
 export async function createCompany(input: NewCompanyInput): Promise<CreatedCompany> {
   return createCompanyFn({ data: { ...input, accessToken: await currentAccessToken() } });
+}
+
+/**
+ * Activates or deactivates a company. Deactivation is enforced in PostgreSQL:
+ * its people immediately lose company reads and cannot post, while platform
+ * staff keep seeing it so they can reactivate it.
+ */
+export async function setCompanyActive(
+  companyId: string,
+  active: boolean,
+): Promise<CompanyActiveResult> {
+  return setCompanyActiveFn({ data: { companyId, active, accessToken: await currentAccessToken() } });
 }
 
 export const platformCompaniesQuery = queryOptions({

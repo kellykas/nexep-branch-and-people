@@ -13,6 +13,7 @@ import { useSession } from "@/hooks/use-session";
 import {
   createCompany,
   platformCompaniesQuery,
+  setCompanyActive,
   type NewCompanyInput,
   type PlatformCompany,
 } from "@/services/platform.service";
@@ -56,6 +57,22 @@ function Platform() {
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : "Could not create the company.");
+    },
+  });
+
+  const setActive = useMutation({
+    mutationFn: ({ companyId, active }: { companyId: string; active: boolean }) =>
+      setCompanyActive(companyId, active),
+    onSuccess: async (result) => {
+      toast.success(
+        result.active
+          ? "Company activated. Its staff can use the workspace again."
+          : "Company deactivated. Its staff can no longer read or post.",
+      );
+      await queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey });
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not change the company.");
     },
   });
 
@@ -182,6 +199,30 @@ function Platform() {
                 {
                   header: "Created",
                   cell: (company) => new Date(company.createdAt).toLocaleDateString(),
+                },
+                {
+                  header: "Actions",
+                  cell: (company) => (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={company.active ? "outline" : "default"}
+                      disabled={setActive.isPending}
+                      onClick={() => {
+                        if (
+                          company.active &&
+                          !window.confirm(
+                            `Deactivate ${company.name}? Its staff will immediately lose access to its books and cannot post until it is reactivated.`,
+                          )
+                        ) {
+                          return;
+                        }
+                        setActive.mutate({ companyId: company.id, active: !company.active });
+                      }}
+                    >
+                      {company.active ? t("Deactivate") : t("Activate")}
+                    </Button>
+                  ),
                 },
               ]}
             />
