@@ -116,7 +116,7 @@ const NAV_ITEMS: NavItem[] = [
     permission: "settings.manage",
   },
   {
-    path: "/platform",
+    path: "/admin",
     title: "Companies",
     icon: Globe,
     group: "Administration",
@@ -170,7 +170,7 @@ export function AppSidebar() {
                     badge={
                       item.path === "/requests"
                         ? waitingRequests
-                        : item.path === "/platform"
+                        : item.path === "/admin"
                           ? pendingApplications
                           : 0
                     }

@@ -13,7 +13,10 @@ import {
   createCompanySetupLinkFn,
   exportCompanyFn,
   purgeCompanyFn,
+  listCompanySubscriptionsFn,
+  listPlatformActivityFn,
   setCompanyActiveFn,
+  setCompanySubscriptionFn,
   type CompanyActiveResult,
   type CompanyExport,
   type CompanySetupLink,
@@ -118,5 +121,54 @@ export async function purgeCompany(
 export const platformCompaniesQuery = queryOptions({
   queryKey: ["platform", "companies"],
   queryFn: listCompanies,
+  staleTime: 15_000,
+});
+
+export interface CompanySubscriptionRecord {
+  companyId: string;
+  plan: string;
+  status: string;
+  note: string;
+  updatedAt: string;
+}
+
+export interface PlatformActivityEntry {
+  id: string;
+  createdAt: string;
+  actorEmail: string | null;
+  action: string;
+  companyId: string | null;
+  detail: Record<string, string | number | boolean | null>;
+}
+
+/** Sets a company's plan and status and records the change in the audit trail. */
+export async function setCompanySubscription(input: {
+  companyId: string;
+  plan: string;
+  status: string;
+  note: string;
+}): Promise<CompanySubscriptionRecord> {
+  return setCompanySubscriptionFn({
+    data: { ...input, accessToken: await currentAccessToken() },
+  });
+}
+
+export async function listCompanySubscriptions(): Promise<CompanySubscriptionRecord[]> {
+  return listCompanySubscriptionsFn({ data: { accessToken: await currentAccessToken() } });
+}
+
+export async function listPlatformActivity(): Promise<PlatformActivityEntry[]> {
+  return listPlatformActivityFn({ data: { accessToken: await currentAccessToken() } });
+}
+
+export const platformSubscriptionsQuery = queryOptions({
+  queryKey: ["platform", "subscriptions"],
+  queryFn: listCompanySubscriptions,
+  staleTime: 15_000,
+});
+
+export const platformActivityQuery = queryOptions({
+  queryKey: ["platform", "activity"],
+  queryFn: listPlatformActivity,
   staleTime: 15_000,
 });

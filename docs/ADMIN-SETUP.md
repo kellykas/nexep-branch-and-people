@@ -270,8 +270,8 @@ What the rules are, so nobody is surprised:
 ## Platform owner and company subscriptions (one-time database step)
 
 Platform staff run FinDesk itself. That is a different job from a company `super_admin`: the platform
-role opens `/platform` (the company directory, subscription requests, recovery links, exports and
-deletion), while every company's books stay behind that company's own row-level security. Platform
+role opens `/admin` (companies, subscription requests, subscriptions, recovery links, exports, deletion
+and the activity log). `/platform` now redirects there, while every company's books stay behind that company's own row-level security. Platform
 staff never read a tenant's ledger through the app.
 
 ### 1. Create the applications table
@@ -295,21 +295,29 @@ where lower(email) = lower('you@example.com')  -- << replace
 on conflict (user_id) do update set role = 'platform_owner';
 ```
 
-Sign out and in again so the viewer reloads; **Companies** then appears in the navigation and
-`/platform` opens. `platform_admin` can review applications too; `platform_support` is read-only in
+Sign out and in again so the viewer reloads; **Super admin** then appears in the navigation and
+`/admin` opens. `platform_admin` can review applications too; `platform_support` is read-only in
 the app today.
 
 ### 3. How a company gets its portal
 
 1. A business opens `/start` (linked from the sign-in page as *Apply here*) and sends its company
    name, contact, work email, phone, team size and a short message.
-2. You open `/platform` → **Subscription requests**, where pending requests sort first.
+2. You open `/admin` → **Requests**, where pending requests sort first.
 3. **Approve** fills the **New company** form with their name, contact and email and suggests a short
    name; adjust the short name if it is taken, then submit.
 4. Submitting creates the company, seeds its books and settings, creates the administrator's sign-in,
    and marks the request approved against the new company in one action. Share the one-time setup
    link shown afterwards; the administrator sets their own password and lands in their own portal.
 5. **Decline** keeps the application for the record with an optional note and gives no portal.
+
+### 4. Subscriptions (plan and status)
+
+Run the whole of `supabase/migrations/20261203100000_company_subscriptions.sql` in the SQL Editor. It
+creates `public.company_subscriptions` (one row per company, backfilled for existing companies), with a
+read-only policy for that company's own members. Only the server functions write it, so a company cannot
+change its own plan. In **Subscriptions** you set each company's plan and status; every change is
+written to the activity log. No payments are taken.
 
 Once inside, that administrator brands the company, adds employees and runs its finance. Access is
 own-company only: `current_company_id()` scopes every read and write, so neither its staff nor another

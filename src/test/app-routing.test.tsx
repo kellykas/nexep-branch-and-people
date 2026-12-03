@@ -28,7 +28,7 @@ describe("App routing", () => {
     "/reports",
     "/settings",
     "/audit",
-    "/platform",
+    "/admin",
   ])("serves %s", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 

@@ -13,6 +13,12 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import type { Json } from "@/services/backend-schema";
+import {
+  SUBSCRIPTION_PLANS,
+  SUBSCRIPTION_STATUSES,
+  type SubscriptionPlan,
+  type SubscriptionStatus,
+} from "@/domain/subscriptions";
 import { requireCaller } from "./staffAdmin";
 
 const PLATFORM_ROLES = new Set(["platform_owner", "platform_admin"]);
@@ -101,6 +107,29 @@ interface ApplicationsQuery {
  */
 function applicationsTable(supabaseAdmin: AdminClient): ApplicationsQuery {
   return supabaseAdmin.from("company_applications" as never) as unknown as ApplicationsQuery;
+}
+
+/** Narrow shape of the query builder used on company_subscriptions. */
+interface SubscriptionsQuery {
+  select: (columns: string) => SubscriptionsQuery;
+  eq: (column: string, value: string) => SubscriptionsQuery;
+  maybeSingle: () => Promise<{
+    data: Record<string, unknown> | null;
+    error: { message: string } | null;
+  }>;
+  single: () => Promise<{
+    data: Record<string, unknown> | null;
+    error: { message: string } | null;
+  }>;
+  upsert: (values: Record<string, unknown>, options: { onConflict: string }) => SubscriptionsQuery;
+}
+
+/**
+ * company_subscriptions is newer than the generated Database types. The cast is
+ * kept in this one helper, as applicationsTable does, so generated code is not edited.
+ */
+function subscriptionsTable(supabaseAdmin: AdminClient): SubscriptionsQuery {
+  return supabaseAdmin.from("company_subscriptions" as never) as unknown as SubscriptionsQuery;
 }
 
 /**
@@ -381,6 +410,166 @@ export const setCompanyActiveFn = createServerFn({ method: "POST" })
     );
 
     return { companyId: data.companyId, active: data.active };
+  });
+
+export interface CompanySubscription {
+  companyId: string;
+  plan: string;
+  status: string;
+  note: string;
+  updatedAt: string;
+}
+
+/**
+ * Sets a company's plan and status. The row is written with the service role
+ * because clients have read-only access; the audit entry records the previous
+ * and new values so the trail shows what changed, not only that something did.
+ */
+export const setCompanySubscriptionFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const companyId = readText(data["companyId"], 36);
+    const plan = readText(data["plan"], 20);
+    const status = readText(data["status"], 20);
+    const note = readText(data["note"], 500);
+    const accessToken = readText(data["accessToken"], 4096);
+
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    if (!UUID_PATTERN.test(companyId)) throw new Error("Unknown company.");
+    if (!SUBSCRIPTION_PLANS.includes(plan as SubscriptionPlan)) {
+      throw new Error("Choose a plan from the list.");
+    }
+    if (!SUBSCRIPTION_STATUSES.includes(status as SubscriptionStatus)) {
+      throw new Error("Choose a status from the list.");
+    }
+
+    return { companyId, plan, status, note, accessToken };
+  })
+  .handler(async ({ data }): Promise<CompanySubscription> => {
+    const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: before, error: readError } = await subscriptionsTable(supabaseAdmin)
+      .select("plan, status, note")
+      .eq("company_id", data.companyId)
+      .maybeSingle();
+    if (readError) throw new Error(readError.message);
+
+    const { data: savedRow, error } = await subscriptionsTable(supabaseAdmin)
+      .upsert(
+        {
+          company_id: data.companyId,
+          plan: data.plan,
+          status: data.status,
+          note: data.note,
+          changed_by: caller.userId,
+        },
+        { onConflict: "company_id" },
+      )
+      .select("company_id, plan, status, note, updated_at")
+      .single();
+    if (error) throw new Error(error.message);
+    const saved = savedRow as {
+      company_id: string;
+      plan: string;
+      status: string;
+      note: string;
+      updated_at: string;
+    } | null;
+    if (!saved) throw new Error("The subscription could not be saved.");
+
+    const previous = (before ?? null) as { plan?: string; status?: string; note?: string } | null;
+    await writePlatformAudit(supabaseAdmin, caller.userId, "subscription.change", data.companyId, {
+      previous_plan: previous?.plan ?? null,
+      plan: data.plan,
+      previous_status: previous?.status ?? null,
+      status: data.status,
+      note: data.note,
+    });
+
+    return {
+      companyId: saved.company_id,
+      plan: saved.plan,
+      status: saved.status,
+      note: saved.note,
+      updatedAt: saved.updated_at,
+    };
+  });
+
+/** Every company's subscription, for the platform owner's subscriptions tab. */
+export const listCompanySubscriptionsFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const accessToken = readText(data["accessToken"], 4096);
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    return { accessToken };
+  })
+  .handler(async ({ data }): Promise<CompanySubscription[]> => {
+    const { supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: rows, error } = (await subscriptionsTable(supabaseAdmin).select(
+      "company_id, plan, status, note, updated_at",
+    )) as unknown as {
+      data: Array<{
+        company_id: string;
+        plan: string;
+        status: string;
+        note: string;
+        updated_at: string;
+      }> | null;
+      error: { message: string } | null;
+    };
+    if (error) throw new Error(error.message);
+
+    return (rows ?? []).map((row) => ({
+      companyId: row.company_id,
+      plan: row.plan,
+      status: row.status,
+      note: row.note,
+      updatedAt: row.updated_at,
+    }));
+  });
+
+/** The platform audit trail, newest first, for the owner's activity tab. */
+export interface PlatformAuditEntry {
+  id: string;
+  createdAt: string;
+  actorEmail: string | null;
+  action: string;
+  companyId: string | null;
+  detail: Record<string, string | number | boolean | null>;
+}
+
+export const listPlatformActivityFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const accessToken = readText(data["accessToken"], 4096);
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    return { accessToken };
+  })
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: rows, error } = await supabaseAdmin
+      .from("platform_audit_log")
+      .select("id, occurred_at, actor_email, action, company_id, detail")
+      .order("occurred_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error(error.message);
+
+    return (rows ?? []).map((row) => ({
+      id: String(row.id),
+      createdAt: String(row.occurred_at),
+      actorEmail: row.actor_email ?? null,
+      action: String(row.action),
+      companyId: row.company_id ?? null,
+      detail: (row.detail ?? {}) as Record<string, string | number | boolean | null>,
+    }));
   });
 
 /**

@@ -33,7 +33,7 @@ export interface AppModule {
     | "/reports"
     | "/audit"
     | "/settings"
-    | "/platform";
+    | "/admin";
   title: string;
   description: string;
   icon: LucideIcon;
@@ -183,9 +183,9 @@ export const MODULES: AppModule[] = [
     ],
   },
   {
-    path: "/platform",
-    title: "Companies",
-    description: "Create companies and appoint their first administrator.",
+    path: "/admin",
+    title: "Super admin",
+    description: "Companies, subscription requests, subscriptions and the activity log.",
     icon: Globe,
     group: "Administration",
     permission: "settings.manage",

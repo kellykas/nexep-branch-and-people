@@ -9,7 +9,7 @@ const POLL_MS = 60_000;
 /**
  * Number of subscription requests waiting for a decision, for the platform
  * owner's sidebar badge. Non-staff never fetch the queue; the database refuses
- * it for them anyway. The query is shared with the /platform page.
+ * it for them anyway. The query is shared with the /admin page.
  */
 export function usePendingApplications(): number {
   const { viewer } = useSession();
