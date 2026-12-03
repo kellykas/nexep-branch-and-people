@@ -69,8 +69,10 @@ export async function getSession(): Promise<Session | null> {
 }
 
 /** Subscribe to sign-in/sign-out events; returns the unsubscribe function. */
-export function onAuthStateChange(listener: (session: Session | null) => void): () => void {
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => listener(session));
+export function onAuthStateChange(
+  listener: (event: string, session: Session | null) => void,
+): () => void {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => listener(event, session));
   return () => data.subscription.unsubscribe();
 }
 
