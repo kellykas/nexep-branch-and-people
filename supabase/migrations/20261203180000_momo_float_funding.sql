@@ -25,7 +25,7 @@ ON CONFLICT (company_id, code) DO NOTHING;
 -- Keep the settings' currency list in step, so the currency appears in the
 -- pickers without a second step.
 UPDATE public.company_settings
-SET currency_codes = currency_codes || 'CDF'
+SET currency_codes = array_append(currency_codes, 'CDF')
 WHERE NOT (currency_codes @> ARRAY['CDF']);
 
 CREATE OR REPLACE FUNCTION public.fund_momo_float(
