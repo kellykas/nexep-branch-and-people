@@ -88,8 +88,10 @@ describe("staff service request list", () => {
   });
 
   it("refuses an anonymous caller", async () => {
+    // The staff functions are granted to authenticated only, so anon is stopped
+    // by the function privilege before the body's own check can run.
     await expect(requestList(db.asAnon())).rejects.toThrow(
-      /Only staff can read service requests/,
+      /Only staff can read service requests|permission denied/,
     );
   });
 

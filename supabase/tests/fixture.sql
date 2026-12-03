@@ -27,6 +27,17 @@ INSERT INTO public.companies (id, name, legal_name, slug) VALUES
 -- migration history.
 UPDATE public.companies SET active = false WHERE slug = 'nexep';
 
+-- The platform rows every real company ends up with: a plan, and the approved
+-- application it was created from. Both carry company_id, so the tenant sweep
+-- expects both companies here too.
+INSERT INTO public.company_subscriptions (company_id, plan, status) VALUES
+  ('11111111-1111-4111-8111-111111111111', 'standard', 'active'),
+  ('22222222-2222-4222-8222-222222222222', 'standard', 'active');
+
+INSERT INTO public.company_applications (company_name, contact_name, email, status, company_id) VALUES
+  ('Alpha Ltd', 'Alpha Founder', 'founder@alpha.test', 'approved', '11111111-1111-4111-8111-111111111111'),
+  ('Beta Ltd', 'Beta Founder', 'founder@beta.test', 'approved', '22222222-2222-4222-8222-222222222222');
+
 -- 2. Sign-ins -------------------------------------------------------------
 -- Inserting an auth user fires public.create_staff_profile, which reads the
 -- company from the invite metadata. That is the real sign-up path, so the

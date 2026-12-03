@@ -141,10 +141,18 @@ describe("reads", () => {
   });
 
   it("gives anonymous callers no rows in any tenant table", async () => {
-    const statuses = (await tenantTableStatus()).filter((status) => status.readable);
+    const statuses = await tenantTableStatus();
     const problems: string[] = [];
     for (const status of statuses) {
-      const visible = await anon.count(status.table);
+      let visible: number;
+      try {
+        visible = await anon.count(status.table);
+      } catch (error) {
+        // Most tenant tables grant anon nothing at all, so Postgres refuses the
+        // read before row level security even runs. That is the strictest answer.
+        if ((error as { code?: string }).code === "42501") continue;
+        throw error;
+      }
       if (visible !== 0) problems.push(`${status.table}: anon sees ${visible} rows`);
     }
     expect(problems).toEqual([]);
