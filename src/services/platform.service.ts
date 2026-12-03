@@ -65,6 +65,15 @@ export async function listCompanies(): Promise<PlatformCompany[]> {
 }
 
 /**
+ * The page the setup link must return to. A recovery link without an explicit
+ * redirect drops the administrator on the dashboard, signed in but with no
+ * password, so the origin travels with every request that mints one.
+ */
+function appOrigin(): string {
+  return typeof window === "undefined" ? "" : window.location.origin;
+}
+
+/**
  * Creates the company, its seeded books and its administrator's sign-in. When
  * the form came from a subscription request, its id is sent too so the request
  * is marked approved against the new company in the same action.
@@ -78,6 +87,7 @@ export async function createCompany(
       ...input,
       ...(applicationId ? { applicationId } : {}),
       accessToken: await currentAccessToken(),
+      appOrigin: appOrigin(),
     },
   });
 }
@@ -99,7 +109,7 @@ export async function setCompanyActive(
 /** Issues a fresh recovery link for the company's active administrator. */
 export async function createCompanySetupLink(companyId: string): Promise<CompanySetupLink> {
   return createCompanySetupLinkFn({
-    data: { companyId, accessToken: await currentAccessToken() },
+    data: { companyId, accessToken: await currentAccessToken(), appOrigin: appOrigin() },
   });
 }
 

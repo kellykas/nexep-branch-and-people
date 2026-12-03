@@ -68,6 +68,22 @@ function readText(value: unknown, max: number): string {
     .slice(0, max);
 }
 
+/**
+ * The browser's origin, sent when a setup link is minted, so the link returns to
+ * the set-password page instead of the site root. Supabase ignores a redirect URL
+ * the project has not been told about, so /reset-password must also be listed
+ * under Authentication → URL Configuration → Redirect URLs.
+ */
+function readOrigin(value: unknown): string {
+  const origin = readText(value, 200).replace(/\/+$/, "");
+  if (!/^https?:\/\/[^\s/]+$/.test(origin)) {
+    throw new Error(
+      "Could not work out where the setup link should return to. Reload the page and try again.",
+    );
+  }
+  return origin;
+}
+
 /** Loads the caller and proves, on the server, that they manage the platform. */
 async function requirePlatformManager(accessToken: string) {
   const caller = await requireCaller(accessToken);
@@ -142,10 +158,14 @@ function subscriptionsTable(supabaseAdmin: AdminClient): SubscriptionsQuery {
 async function generateSetupLink(
   supabaseAdmin: Awaited<ReturnType<typeof requirePlatformManager>>["supabaseAdmin"],
   email: string,
+  origin: string,
 ): Promise<string> {
   const { data, error } = await supabaseAdmin.auth.admin.generateLink({
     type: "recovery",
     email,
+    // Without this the link drops the new administrator on the dashboard, signed
+    // in but with no password, and Login then fails for them at /portal.
+    options: { redirectTo: `${origin}/reset-password` },
   });
   const actionLink = data.properties?.action_link;
   if (error || !actionLink) {
@@ -209,6 +229,7 @@ export const createCompanyFn = createServerFn({ method: "POST" })
     if (accessToken.length < 20) {
       throw new Error("Unauthorized: your session expired. Sign in again.");
     }
+    const origin = readOrigin(data["appOrigin"]);
     if (name.length < 2) throw new Error("Enter the company name.");
     if (!SLUG_PATTERN.test(slug)) {
       throw new Error("The short name must be 3 to 40 lowercase letters, digits or dashes.");
@@ -221,7 +242,7 @@ export const createCompanyFn = createServerFn({ method: "POST" })
       throw new Error("That subscription request could not be identified.");
     }
 
-    return { name, slug, adminName, adminEmail, applicationId, accessToken };
+    return { name, slug, adminName, adminEmail, applicationId, accessToken, origin };
   })
   .handler(async ({ data }): Promise<CreatedCompany> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
@@ -258,7 +279,7 @@ export const createCompanyFn = createServerFn({ method: "POST" })
 
     let setupLink: string;
     try {
-      setupLink = await generateSetupLink(supabaseAdmin, data.adminEmail);
+      setupLink = await generateSetupLink(supabaseAdmin, data.adminEmail, data.origin);
     } catch (error) {
       await supabaseAdmin.auth.admin.deleteUser(userId);
       throw error;
@@ -625,8 +646,9 @@ export const createCompanySetupLinkFn = createServerFn({ method: "POST" })
       throw new Error("Unauthorized: your session expired. Sign in again.");
     }
     if (!UUID_PATTERN.test(companyId)) throw new Error("Unknown company.");
+    const origin = readOrigin(data["appOrigin"]);
 
-    return { companyId, accessToken };
+    return { companyId, accessToken, origin };
   })
   .handler(async ({ data }): Promise<CompanySetupLink> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
@@ -644,7 +666,7 @@ export const createCompanySetupLinkFn = createServerFn({ method: "POST" })
       );
     }
 
-    const setupLink = await generateSetupLink(supabaseAdmin, company.admin_email);
+    const setupLink = await generateSetupLink(supabaseAdmin, company.admin_email, data.origin);
 
     await writePlatformAudit(supabaseAdmin, caller.userId, "company.setup_link", data.companyId, {
       admin_email: company.admin_email,
