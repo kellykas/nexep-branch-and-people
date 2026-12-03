@@ -20,6 +20,7 @@ import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MobileMoneyRouteImport } from './routes/mobile-money'
 import { Route as PlatformRouteImport } from './routes/platform'
+import { Route as PortalRouteImport } from './routes/portal'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestRouteImport } from './routes/request'
 import { Route as RequestsRouteImport } from './routes/requests'
@@ -85,6 +86,11 @@ const MobileMoneyRoute = MobileMoneyRouteImport.update({
 const PlatformRoute = PlatformRouteImport.update({
   id: '/platform',
   path: '/platform',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportsRoute = ReportsRouteImport.update({
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
   '/platform': typeof PlatformRoute
+  '/portal': typeof PortalRoute
   '/reports': typeof ReportsRoute
   '/request': typeof RequestRouteWithChildren
   '/requests': typeof RequestsRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
   '/platform': typeof PlatformRoute
+  '/portal': typeof PortalRoute
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/mobile-money': typeof MobileMoneyRoute
   '/platform': typeof PlatformRoute
+  '/portal': typeof PortalRoute
   '/reports': typeof ReportsRoute
   '/request': typeof RequestRouteWithChildren
   '/requests': typeof RequestsRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/mobile-money'
     | '/platform'
+    | '/portal'
     | '/reports'
     | '/request'
     | '/requests'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/mobile-money'
     | '/platform'
+    | '/portal'
     | '/reports'
     | '/requests'
     | '/reset-password'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/mobile-money'
     | '/platform'
+    | '/portal'
     | '/reports'
     | '/request'
     | '/requests'
@@ -301,6 +313,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MobileMoneyRoute: typeof MobileMoneyRoute
   PlatformRoute: typeof PlatformRoute
+  PortalRoute: typeof PortalRoute
   ReportsRoute: typeof ReportsRoute
   RequestRoute: typeof RequestRouteWithChildren
   RequestsRoute: typeof RequestsRoute
@@ -389,6 +402,13 @@ declare module '@tanstack/react-router' {
       path: '/platform'
       fullPath: '/platform'
       preLoaderRoute: typeof PlatformRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports': {
@@ -496,6 +516,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MobileMoneyRoute: MobileMoneyRoute,
   PlatformRoute: PlatformRoute,
+  PortalRoute: PortalRoute,
   ReportsRoute: ReportsRoute,
   RequestRoute: RequestRouteWithChildren,
   RequestsRoute: RequestsRoute,

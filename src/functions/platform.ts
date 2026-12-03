@@ -122,6 +122,8 @@ interface SubscriptionsQuery {
     error: { message: string } | null;
   }>;
   upsert: (values: Record<string, unknown>, options: { onConflict: string }) => SubscriptionsQuery;
+  delete: () => SubscriptionsQuery;
+  then: PromiseLike<{ error: { message: string } | null }>["then"];
 }
 
 /**
@@ -480,13 +482,36 @@ export const setCompanySubscriptionFn = createServerFn({ method: "POST" })
     if (!saved) throw new Error("The subscription could not be saved.");
 
     const previous = (before ?? null) as { plan?: string; status?: string; note?: string } | null;
-    await writePlatformAudit(supabaseAdmin, caller.userId, "subscription.change", data.companyId, {
-      previous_plan: previous?.plan ?? null,
-      plan: data.plan,
-      previous_status: previous?.status ?? null,
-      status: data.status,
-      note: data.note,
-    });
+    try {
+      await writePlatformAudit(supabaseAdmin, caller.userId, "subscription.change", data.companyId, {
+        previous_plan: previous?.plan ?? null,
+        plan: data.plan,
+        previous_status: previous?.status ?? null,
+        status: data.status,
+        note: data.note,
+      });
+    } catch (auditError) {
+      // The change must not stand without its audit record: put the previous state back.
+      const restore = previous
+        ? await subscriptionsTable(supabaseAdmin)
+            .upsert(
+              {
+                company_id: data.companyId,
+                plan: previous.plan,
+                status: previous.status,
+                note: previous.note ?? "",
+                changed_by: caller.userId,
+              },
+              { onConflict: "company_id" },
+            )
+        : await subscriptionsTable(supabaseAdmin).delete().eq("company_id", data.companyId);
+      if (restore.error) {
+        throw new Error(
+          `${(auditError as Error).message} The subscription could not be restored automatically; check it in the Subscriptions tab.`,
+        );
+      }
+      throw auditError;
+    }
 
     return {
       companyId: saved.company_id,

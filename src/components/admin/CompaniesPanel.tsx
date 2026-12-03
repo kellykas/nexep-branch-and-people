@@ -42,6 +42,10 @@ interface CompaniesPanelProps {
 
 export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps) {
   const companies = useQuery(platformCompaniesQuery);
+  const applications = useQuery(platformApplicationsQuery);
+  const pendingApplications = (applications.data ?? []).filter(
+    (application) => application.status === "pending",
+  );
   const queryClient = useQueryClient();
   const [form, setForm] = useState<NewCompanyInput>(EMPTY);
   const [setup, setSetup] = useState<SetupLinkState | null>(null);
@@ -81,6 +85,34 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : "Could not create the company.");
+    },
+  });
+
+  const approve = useMutation({
+    mutationFn: (application: CompanyApplication) =>
+      createCompany(
+        {
+          name: application.companyName,
+          slug: suggestCompanySlug(application.companyName),
+          adminName: application.contactName,
+          adminEmail: application.email,
+        },
+        application.id,
+      ),
+    onSuccess: async (result, application) => {
+      setSetup({
+        companyName: application.companyName,
+        email: result.adminEmail,
+        link: result.setupLink,
+      });
+      toast.success("Company approved. Share the one-time setup link with its administrator.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: platformApplicationsQuery.queryKey }),
+      ]);
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not approve the company.");
     },
   });
 
@@ -270,6 +302,61 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
               </Button>
             </div>
           </div>
+        </SectionCard>
+      ) : null}
+
+      {pendingApplications.length > 0 ? (
+        <SectionCard title={t("Pending approval")}>
+          <DataTable<CompanyApplication>
+            rows={pendingApplications}
+            rowKey={(application) => application.id}
+            columns={[
+              {
+                header: "Company",
+                cell: (application) => (
+                  <div className="leading-tight">
+                    <div className="font-medium">{application.companyName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {application.staffCount || "—"}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                header: "Contact",
+                cell: (application) => (
+                  <div className="leading-tight">
+                    <div>{application.contactName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {application.email}
+                      {application.phone ? ` · ${application.phone}` : ""}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                header: "Received",
+                cell: (application) => new Date(application.createdAt).toLocaleDateString(),
+              },
+              {
+                header: "Status",
+                cell: () => <Badge variant="default">{t("Pending")}</Badge>,
+              },
+              {
+                header: "Actions",
+                cell: (application) => (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={approve.isPending}
+                    onClick={() => approve.mutate(application)}
+                  >
+                    {t("Approve")}
+                  </Button>
+                ),
+              },
+            ]}
+          />
         </SectionCard>
       ) : null}
 

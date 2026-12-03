@@ -4,14 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/layout/AppShell";
 import { t } from "@/domain/i18n";
 import { AccessDenied, PageHeader } from "@/components/shared";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSession } from "@/hooks/use-session";
+import { AdminSignIn } from "@/components/admin/AdminSignIn";
+import { AdminConsoleShell, type AdminSection } from "@/components/admin/AdminConsoleShell";
 import { usePendingApplications } from "@/hooks/use-pending-applications";
 import { RequestsPanel } from "@/components/admin/RequestsPanel";
 import { CompaniesPanel } from "@/components/admin/CompaniesPanel";
 import { SubscriptionsPanel } from "@/components/admin/SubscriptionsPanel";
 import { ActivityPanel } from "@/components/admin/ActivityPanel";
+import { AdminStats } from "@/components/admin/AdminStats";
 import { platformCompaniesQuery } from "@/services/platform.service";
 import type { CompanyApplication } from "@/services/company-applications.service";
 
@@ -30,15 +31,34 @@ export const Route = createFileRoute("/admin")({
   component: AdminPortal,
 });
 
-type AdminTab = "requests" | "companies" | "subscriptions" | "activity";
+const SECTION_COPY: Record<AdminSection, { title: string; description: string }> = {
+  requests: {
+    title: "Subscription requests",
+    description: "Review new company applications and approve or decline them.",
+  },
+  companies: {
+    title: "Companies",
+    description: "Create companies and review every company on the platform.",
+  },
+  subscriptions: {
+    title: "Subscriptions",
+    description: "Set each company's plan and status. Every change is written to the activity log.",
+  },
+  activity: {
+    title: "Activity log",
+    description: "Every platform change, who made it and when.",
+  },
+};
 
 function AdminPortal() {
-  const { viewer } = useSession();
+  const { status, viewer } = useSession();
   const allowed = viewer?.platformStaff === true;
   const pending = usePendingApplications();
   const companies = useQuery({ ...platformCompaniesQuery, enabled: allowed });
-  const [tab, setTab] = useState<AdminTab>("requests");
+  const [section, setSection] = useState<AdminSection>("requests");
   const [approval, setApproval] = useState<CompanyApplication | null>(null);
+
+  if (status === "signed_out") return <AdminSignIn />;
 
   if (!allowed) {
     return (
@@ -55,59 +75,34 @@ function AdminPortal() {
   }
 
   const companyCount = companies.data?.length ?? 0;
+  const copy = SECTION_COPY[section];
 
   return (
-    <AppShell>
-      <PageHeader
-        title={t("Super admin")}
-        description={t(
-          "Review subscription requests, create companies, set their plans and statuses, and follow every change.",
-        )}
-        actions={
-          pending > 0 ? (
-            <Badge variant="destructive">{t("{count} awaiting decision", { count: pending })}</Badge>
-          ) : null
-        }
-      />
-
-      <Tabs value={tab} onValueChange={(value) => setTab(value as AdminTab)} className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="requests">
-            {t("Requests")}
-            {pending > 0 ? <span className="ms-2 text-xs">({pending})</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="companies">
-            {t("Companies")}
-            {companyCount > 0 ? <span className="ms-2 text-xs">({companyCount})</span> : null}
-          </TabsTrigger>
-          <TabsTrigger value="subscriptions">{t("Subscriptions")}</TabsTrigger>
-          <TabsTrigger value="activity">{t("Activity")}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="requests">
-          <RequestsPanel
-            onApprove={(application) => {
-              setApproval(application);
-              setTab("companies");
-              requestAnimationFrame(() =>
-                document.getElementById("company-name")?.scrollIntoView({ behavior: "smooth", block: "center" }),
-              );
-            }}
-          />
-        </TabsContent>
-
-        <TabsContent value="companies">
-          <CompaniesPanel approval={approval} onApprovalDone={() => setApproval(null)} />
-        </TabsContent>
-
-        <TabsContent value="subscriptions">
-          <SubscriptionsPanel />
-        </TabsContent>
-
-        <TabsContent value="activity">
-          <ActivityPanel />
-        </TabsContent>
-      </Tabs>
-    </AppShell>
+    <AdminConsoleShell
+      section={section}
+      onSectionChange={setSection}
+      pendingRequests={pending}
+      companyCount={companyCount}
+      title={copy.title}
+      description={copy.description}
+    >
+      <AdminStats companies={companies.data} />
+      {section === "requests" && (
+        <RequestsPanel
+          onApprove={(application) => {
+            setApproval(application);
+            setSection("companies");
+            requestAnimationFrame(() =>
+              document.getElementById("company-name")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+            );
+          }}
+        />
+      )}
+      {section === "companies" && (
+        <CompaniesPanel approval={approval} onApprovalDone={() => setApproval(null)} />
+      )}
+      {section === "subscriptions" && <SubscriptionsPanel />}
+      {section === "activity" && <ActivityPanel />}
+    </AdminConsoleShell>
   );
 }
