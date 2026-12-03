@@ -99,6 +99,13 @@ export function MomoSplitDialog({
   useEffect(() => {
     if (!branchId && branches[0]) setBranchId(branches[0].id);
   }, [branches, branchId]);
+  // Published rates also load asynchronously; default to USD once they arrive.
+  useEffect(() => {
+    if (foreignRates.some((option) => option.code === foreignCode)) return;
+    setForeignCode(
+      foreignRates.find((option) => option.code === "USD")?.code ?? foreignRates[0]?.code ?? "",
+    );
+  }, [foreignRates, foreignCode]);
   useEffect(() => {
     if (!networks.some((option) => option.code === network)) {
       setNetwork(networks[0]?.code ?? "");
