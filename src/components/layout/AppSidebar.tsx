@@ -9,6 +9,7 @@ import { useLanguage } from "@/hooks/use-language";
 import { useSession } from "@/hooks/use-session";
 import { BrandMark } from "@/components/auth/BrandMark";
 import { useRequestAlerts } from "@/hooks/use-request-alerts";
+import { usePendingApplications } from "@/hooks/use-pending-applications";
 import { LanguageToggle } from "./LanguageToggle";
 import {
   LayoutDashboard,
@@ -22,6 +23,7 @@ import {
   ShieldCheck,
   Settings,
   MessagesSquare,
+  Globe,
   LogOut,
 } from "lucide-react";
 
@@ -31,6 +33,8 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   group: "Overview" | "Operations" | "Administration" | "Oversight";
   permission: Permission;
+  /** Visible to platform staff only; company roles never open it. */
+  platformOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -111,6 +115,14 @@ const NAV_ITEMS: NavItem[] = [
     group: "Administration",
     permission: "settings.manage",
   },
+  {
+    path: "/platform",
+    title: "Companies",
+    icon: Globe,
+    group: "Administration",
+    permission: "settings.manage",
+    platformOnly: true,
+  },
 ];
 
 const GROUPS = ["Overview", "Operations", "Administration", "Oversight"] as const;
@@ -123,10 +135,13 @@ export function AppSidebar() {
   const { appName } = useBranding();
   // Same query as the alert watcher, so the badge adds no extra poll.
   const { waiting: waitingRequests } = useRequestAlerts({ announce: false });
+  const pendingApplications = usePendingApplications();
 
-  const visibleModules = NAV_ITEMS.filter((item) =>
-    viewer ? can(viewer.roles, item.permission) : false,
-  );
+  const visibleModules = NAV_ITEMS.filter((item) => {
+    if (!viewer) return false;
+    if (item.platformOnly) return viewer.platformStaff;
+    return can(viewer.roles, item.permission);
+  });
   const groups = GROUPS.filter((group) => visibleModules.some((item) => item.group === group));
 
   return (
@@ -152,7 +167,13 @@ export function AppSidebar() {
                   <SidebarLink
                     key={item.path}
                     item={item}
-                    badge={item.path === "/requests" ? waitingRequests : 0}
+                    badge={
+                      item.path === "/requests"
+                        ? waitingRequests
+                        : item.path === "/platform"
+                          ? pendingApplications
+                          : 0
+                    }
                   />
                 ))}
             </div>

@@ -115,6 +115,59 @@ If a required variable is missing, the Employees screen keeps a message on scree
 variable instead of failing silently. `SUPABASE_SERVICE_ROLE_KEY` is what makes **Add employee**
 possible at all.
 
+### The project URL must be bare — no `/rest/v1`
+
+`VITE_SUPABASE_URL` takes the project URL and nothing else: `https://<ref>.supabase.co`, with no
+path and no trailing slash. A pasted dashboard endpoint such as
+`https://<ref>.supabase.co/rest/v1/` is the most common mistake, and it fails in a confusing way:
+supabase-js appends its own `/rest/v1` to the value, so every REST call goes to
+`/rest/v1/rest/v1/...` and comes back `404`. That silently breaks branding (`public_branding`), every
+table read and every RPC, while **sign-in still works**, because the auth client resolves `/auth/v1`
+against the origin instead of concatenating. The app therefore looks half-alive: the login form
+behaves normally and the screens behind it fail.
+
+Check the deployed value directly — count the doubled path inside the bundle:
+
+```bash
+url=https://<deployment-host>
+asset=$(curl -sS --compressed "$url/" | grep -oaE 'assets/backend-client-[A-Za-z0-9_-]+\.js' | head -1)
+curl -sS --compressed "$url/$asset" | grep -oa 'rest/v1/rest/v1' | wc -l   # must be 0
+```
+
+Anything above `0` means the URL has a path on it. Fix `VITE_SUPABASE_URL` for Production **and**
+Preview, then redeploy with the build cache off — the value is compiled in, so an old build keeps
+serving the bad URL.
+
+Conveniently, the browser network tab is the fastest confirmation: a `POST` to
+`/rest/v1/rest/v1/rpc/...` is this bug, nothing else.
+
+### Sign-in rejected: "Incorrect email or password"
+
+That message is the app's rendering of Supabase's `invalid_credentials` response
+(`src/services/auth.service.ts`), so it means GoTrue answered and refused — not a network or build
+failure. Work through these in order, and stop at the first one that applies:
+
+1. **Check the request, not the form.** In the browser's network tab the sign-in call must be
+   `POST https://<ref>.supabase.co/auth/v1/token?grant_type=password` returning `400` with
+   `"error_code":"invalid_credentials"`. A `404` means the environment is wrong, not the password —
+   see the section above.
+2. **Confirm the account exists in the right project.** Supabase dashboard → **Authentication →
+   Users**, search the email. A staff account created in a different Supabase project (an older
+   Lovable Cloud project, for example) cannot sign in here, however correct the password is.
+3. **Confirm the account is confirmed.** A user whose email was never confirmed shows no
+   `last_sign_in_at` and cannot sign in. Open the row's menu → **Confirm email**, or resend the
+   confirmation.
+4. **Reset the password from the dashboard.** Row menu → **Reset password** and set a new one. Use
+   this rather than "Forgot your password?" until SMTP is configured in Supabase, or the mail never
+   arrives. Typing the password again rarely helps: GoTrue gives the same answer for a wrong
+   password and a nonexistent account, so "it says incorrect" is not evidence that the password is
+   the problem.
+5. **Not a formatting issue.** The email is matched case-insensitively and trimmed; leading or
+   trailing spaces in the password field are the one thing worth retyping by hand.
+
+Never send account passwords through chat, tickets or commits. If a password has been shared
+anywhere, reset it in the dashboard and use the new one.
+
 ## Enable reversals (one-time database step)
 
 Reversals are posted by a database function, so the project needs it once. Until this is done,
@@ -213,6 +266,55 @@ What the rules are, so nobody is surprised:
 - An employee number is unique and is never reused. A card belonging to a deactivated employee still
   scans, and the page says the card is no longer active.
 - The QR token is random per employee, so cards cannot be enumerated from the public link.
+
+## Platform owner and company subscriptions (one-time database step)
+
+Platform staff run FinDesk itself. That is a different job from a company `super_admin`: the platform
+role opens `/platform` (the company directory, subscription requests, recovery links, exports and
+deletion), while every company's books stay behind that company's own row-level security. Platform
+staff never read a tenant's ledger through the app.
+
+### 1. Create the applications table
+
+Supabase dashboard → **SQL Editor** → run the whole of
+`supabase/migrations/20261202100000_company_applications.sql`. It creates
+`public.company_applications`, closes it to every client role, and adds two functions:
+`submit_company_application()` for the public form and `platform_company_applications()` for the
+review queue. Run it **before** deploying the build that contains `/start`; otherwise the form and
+the queue report a missing function.
+
+### 2. Appoint yourself platform owner
+
+The sign-in must already exist (step 1 of this document). Then run:
+
+```sql
+insert into public.platform_staff (user_id, role)
+select id, 'platform_owner'
+from auth.users
+where lower(email) = lower('you@example.com')  -- << replace
+on conflict (user_id) do update set role = 'platform_owner';
+```
+
+Sign out and in again so the viewer reloads; **Companies** then appears in the navigation and
+`/platform` opens. `platform_admin` can review applications too; `platform_support` is read-only in
+the app today.
+
+### 3. How a company gets its portal
+
+1. A business opens `/start` (linked from the sign-in page as *Apply here*) and sends its company
+   name, contact, work email, phone, team size and a short message.
+2. You open `/platform` → **Subscription requests**, where pending requests sort first.
+3. **Approve** fills the **New company** form with their name, contact and email and suggests a short
+   name; adjust the short name if it is taken, then submit.
+4. Submitting creates the company, seeds its books and settings, creates the administrator's sign-in,
+   and marks the request approved against the new company in one action. Share the one-time setup
+   link shown afterwards; the administrator sets their own password and lands in their own portal.
+5. **Decline** keeps the application for the record with an optional note and gives no portal.
+
+Once inside, that administrator brands the company, adds employees and runs its finance. Access is
+own-company only: `current_company_id()` scopes every read and write, so neither its staff nor another
+company can reach each other's data. Platform actions on tenants are recorded in
+`platform_audit_log` (`application.approve`, `application.reject`, `company.create`, …).
 
 ## Why not in the app?
 

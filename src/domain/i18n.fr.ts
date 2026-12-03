@@ -460,6 +460,7 @@ export const FRENCH: Record<string, string> = {
   messages: "messages",
   "New service request from {name}": "Nouvelle demande de {name}",
   "{count} new service requests": "{count} nouvelles demandes",
+  "{count} awaiting decision": "{count} en attente de décision",
   "{count} customers are waiting for an answer.": "{count} clients attendent une réponse.",
   "Sound on": "Son activé",
   "Sound off": "Son coupé",

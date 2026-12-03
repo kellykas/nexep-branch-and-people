@@ -10,6 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/use-session";
+import { APPLICATION_STATUS_LABELS, suggestCompanySlug } from "@/domain/companyApplications";
+import {
+  platformApplicationsQuery,
+  rejectCompanyApplication,
+  type CompanyApplication,
+} from "@/services/company-applications.service";
 import {
   createCompany,
   createCompanySetupLink,
@@ -53,21 +59,32 @@ function Platform() {
   const { viewer } = useSession();
   const allowed = viewer?.platformStaff === true;
   const companies = useQuery({ ...platformCompaniesQuery, enabled: allowed });
+  const applications = useQuery({ ...platformApplicationsQuery, enabled: allowed });
   const queryClient = useQueryClient();
   const [form, setForm] = useState<NewCompanyInput>(EMPTY);
   const [setup, setSetup] = useState<SetupLinkState | null>(null);
+  const [approving, setApproving] = useState<CompanyApplication | null>(null);
+  const pendingCount = (applications.data ?? []).filter((row) => row.status === "pending").length;
 
   const create = useMutation({
-    mutationFn: (input: NewCompanyInput) => createCompany(input),
+    mutationFn: (input: NewCompanyInput) => createCompany(input, approving?.id),
     onSuccess: async (result) => {
       setSetup({
         companyName: form.name,
         email: result.adminEmail,
         link: result.setupLink,
       });
-      toast.success("Company created. Share the one-time setup link with its administrator.");
+      toast.success(
+        approving
+          ? "Company created and the subscription request approved. Share the one-time setup link with its administrator."
+          : "Company created. Share the one-time setup link with its administrator.",
+      );
       setForm(EMPTY);
-      await queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey });
+      setApproving(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: platformCompaniesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: platformApplicationsQuery.queryKey }),
+      ]);
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : "Could not create the company.");
@@ -140,6 +157,39 @@ function Platform() {
     purge.mutate({ companyId: company.id, confirmation: typed });
   }
 
+  const reject = useMutation({
+    mutationFn: ({ application, note }: { application: CompanyApplication; note: string }) =>
+      rejectCompanyApplication(application.id, note),
+    onSuccess: async () => {
+      toast.success("Request declined. The applicant was not given a portal.");
+      await queryClient.invalidateQueries({ queryKey: platformApplicationsQuery.queryKey });
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Could not decline the request.");
+    },
+  });
+
+  function approveRequest(application: CompanyApplication) {
+    setApproving(application);
+    setSetup(null);
+    setForm({
+      name: application.companyName,
+      slug: suggestCompanySlug(application.companyName),
+      adminName: application.contactName,
+      adminEmail: application.email,
+    });
+    document.getElementById("company-name")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function declineRequest(application: CompanyApplication) {
+    const note = window.prompt(
+      `Decline ${application.companyName}'s subscription request? Optionally write a note for the record. Their details stay in the list.`,
+      "",
+    );
+    if (note === null) return;
+    reject.mutate({ application, note: note.trim() });
+  }
+
   const setActive = useMutation({
     mutationFn: ({ companyId, active }: { companyId: string; active: boolean }) =>
       setCompanyActive(companyId, active),
@@ -190,10 +240,146 @@ function Platform() {
         description={t(
           "Each company gets its own books, branches and administrator. Nothing is shared between companies.",
         )}
+        actions={
+          pendingCount > 0 ? (
+            <Badge variant="destructive">
+              {t("{count} awaiting decision", { count: pendingCount })}
+            </Badge>
+          ) : null
+        }
       />
 
       <div className="space-y-6">
+        <SectionCard title={t("Subscription requests")}>
+          {applications.isPending ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">{t("Loading requests…")}</p>
+          ) : applications.isError ? (
+            <p className="px-4 py-6 text-sm text-destructive">
+              {t("Could not load subscription requests")}: {applications.error.message}
+            </p>
+          ) : applications.data.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted-foreground">
+              {t("No company has applied yet. The public form lives at /start.")}
+            </p>
+          ) : (
+            <DataTable<CompanyApplication>
+              rows={applications.data}
+              rowKey={(application) => application.id}
+              columns={[
+                {
+                  header: "Company",
+                  cell: (application) => (
+                    <div className="leading-tight">
+                      <div className="font-medium">{application.companyName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {application.staffCount || "—"}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  header: "Contact",
+                  cell: (application) => (
+                    <div className="leading-tight">
+                      <div>{application.contactName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {application.email}
+                        {application.phone ? ` · ${application.phone}` : ""}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  header: "Message",
+                  cell: (application) =>
+                    application.message ? (
+                      <span className="line-clamp-2 block max-w-[220px] text-xs">
+                        {application.message}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ),
+                },
+                {
+                  header: "Status",
+                  cell: (application) => (
+                    <Badge
+                      variant={
+                        application.status === "pending"
+                          ? "default"
+                          : application.status === "approved"
+                            ? "secondary"
+                            : "outline"
+                      }
+                    >
+                      {t(APPLICATION_STATUS_LABELS[application.status])}
+                    </Badge>
+                  ),
+                },
+                {
+                  header: "Received",
+                  cell: (application) => new Date(application.createdAt).toLocaleDateString(),
+                },
+                {
+                  header: "Actions",
+                  cell: (application) =>
+                    application.status === "pending" ? (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={create.isPending}
+                          onClick={() => approveRequest(application)}
+                        >
+                          {t("Approve")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive"
+                          disabled={reject.isPending}
+                          onClick={() => declineRequest(application)}
+                        >
+                          {t("Decline")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {application.decisionNote ||
+                          companies.data?.find((company) => company.id === application.companyId)
+                            ?.name ||
+                          "—"}
+                      </span>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </SectionCard>
+
         <SectionCard title={t("New company")}>
+          {approving ? (
+            <div className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              <span>
+                {t(
+                  "Approving the request from {company}. Submitting this form creates the company and marks the request approved.",
+                  { company: approving.companyName },
+                )}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setApproving(null);
+                  setForm(EMPTY);
+                }}
+              >
+                {t("Cancel")}
+              </Button>
+            </div>
+          ) : null}
           <form onSubmit={handleSubmit} className="grid gap-4 px-4 py-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="company-name">{t("Company name")}</Label>

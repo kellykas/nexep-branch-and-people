@@ -18,6 +18,7 @@ import { requireCaller } from "./staffAdmin";
 const PLATFORM_ROLES = new Set(["platform_owner", "platform_admin"]);
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreatedCompany {
   companyId: string;
@@ -35,6 +36,11 @@ export interface CompanySetupLink {
 export interface CompanyActiveResult {
   companyId: string;
   active: boolean;
+}
+
+export interface ReviewedApplication {
+  applicationId: string;
+  status: "rejected";
 }
 
 export interface CompanyExport {
@@ -74,6 +80,27 @@ async function requirePlatformManager(accessToken: string) {
   }
 
   return { caller, supabaseAdmin };
+}
+
+type AdminClient = Awaited<ReturnType<typeof requirePlatformManager>>["supabaseAdmin"];
+
+/** Narrow shape of the query builder this file uses on company_applications. */
+interface ApplicationsQuery {
+  select: (columns: string) => ApplicationsQuery;
+  update: (values: Record<string, unknown>) => ApplicationsQuery;
+  eq: (column: string, value: string) => ApplicationsQuery;
+  maybeSingle: () => Promise<{
+    data: Record<string, unknown> | null;
+    error: { message: string } | null;
+  }>;
+}
+
+/**
+ * company_applications is newer than the generated Database types. The cast is
+ * kept in this one helper so it never spreads and generated code is not edited.
+ */
+function applicationsTable(supabaseAdmin: AdminClient): ApplicationsQuery {
+  return supabaseAdmin.from("company_applications" as never) as unknown as ApplicationsQuery;
 }
 
 /**
@@ -145,6 +172,7 @@ export const createCompanyFn = createServerFn({ method: "POST" })
     const slug = readText(data["slug"], 40).toLowerCase();
     const adminName = readText(data["adminName"], 120);
     const adminEmail = readText(data["adminEmail"], 200).toLowerCase();
+    const applicationId = readText(data["applicationId"], 36);
     const accessToken = readText(data["accessToken"], 4096);
 
     if (accessToken.length < 20) {
@@ -158,11 +186,29 @@ export const createCompanyFn = createServerFn({ method: "POST" })
     if (!EMAIL_PATTERN.test(adminEmail)) {
       throw new Error("Enter a valid email address for the administrator.");
     }
+    if (applicationId !== "" && !UUID_PATTERN.test(applicationId)) {
+      throw new Error("That subscription request could not be identified.");
+    }
 
-    return { name, slug, adminName, adminEmail, accessToken };
+    return { name, slug, adminName, adminEmail, applicationId, accessToken };
   })
   .handler(async ({ data }): Promise<CreatedCompany> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    // When the form was opened from a subscription request, refuse to create a
+    // second company if someone already reviewed it. Checked before the sign-in
+    // exists, so a repeated click leaves nothing behind to clean up.
+    if (data.applicationId) {
+      const { data: application, error: applicationError } = await applicationsTable(supabaseAdmin)
+        .select("id, status")
+        .eq("id", data.applicationId)
+        .maybeSingle();
+      if (applicationError) throw new Error("Could not read that subscription request.");
+      if (!application) throw new Error("That subscription request no longer exists.");
+      if (application["status"] !== "pending") {
+        throw new Error("That subscription request has already been reviewed.");
+      }
+    }
 
     // No password crosses this boundary: the administrator receives a recovery
     // link and sets their own. A sign-in with no password cannot be used yet.
@@ -210,12 +256,89 @@ export const createCompanyFn = createServerFn({ method: "POST" })
       name: data.name,
       slug: data.slug,
       admin_email: data.adminEmail,
+      ...(data.applicationId ? { application_id: data.applicationId } : {}),
     });
+
+    if (data.applicationId) {
+      const { data: approved, error: approveError } = await applicationsTable(supabaseAdmin)
+        .update({
+          status: "approved",
+          company_id: String(companyId),
+          reviewed_by: caller.userId,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", data.applicationId)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle();
+      if (approveError) {
+        throw new Error(
+          `${data.name} was created, but its subscription request could not be marked approved (${approveError.message}). Mark it approved from the platform screen.`,
+        );
+      }
+      if (!approved) {
+        throw new Error(
+          `${data.name} was created, but its subscription request was reviewed elsewhere in the meantime. It stays in the queue; refresh to see it.`,
+        );
+      }
+      await writePlatformAudit(
+        supabaseAdmin,
+        caller.userId,
+        "application.approve",
+        String(companyId),
+        { application_id: data.applicationId, admin_email: data.adminEmail },
+      );
+    }
 
     return { companyId: String(companyId), adminEmail: data.adminEmail, setupLink };
   });
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Declines one subscription request. Only a pending request can move, so two
+ * platform administrators clicking at once cannot overwrite a decision; the
+ * applicant's details stay readable for the record.
+ */
+export const rejectCompanyApplicationFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const applicationId = readText(data["applicationId"], 36);
+    const note = readText(data["note"], 300);
+    const accessToken = readText(data["accessToken"], 4096);
+
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    if (!UUID_PATTERN.test(applicationId)) {
+      throw new Error("That subscription request could not be identified.");
+    }
+
+    return { applicationId, note, accessToken };
+  })
+  .handler(async ({ data }): Promise<ReviewedApplication> => {
+    const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: updated, error } = await applicationsTable(supabaseAdmin)
+      .update({
+        status: "rejected",
+        decision_note: data.note,
+        reviewed_by: caller.userId,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", data.applicationId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error("That request has already been reviewed or removed.");
+
+    await writePlatformAudit(supabaseAdmin, caller.userId, "application.reject", null, {
+      application_id: data.applicationId,
+      note: data.note,
+    });
+
+    return { applicationId: data.applicationId, status: "rejected" };
+  });
 
 /**
  * Activates or deactivates one company. The server proves platform membership

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
 
 import { BrandMark } from "@/components/auth/BrandMark";
@@ -241,6 +241,15 @@ function StaffPortal() {
                   </button>
                 )}
               </form>
+
+              {!resetting && (
+                <p className="mt-6 text-center text-xs text-muted-foreground">
+                  {t("Need a portal for your company?")}{" "}
+                  <Link to="/start" className="font-medium text-primary hover:underline">
+                    {t("Apply here")}
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
 

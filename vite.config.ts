@@ -11,7 +11,10 @@ export default defineConfig({
   vite: {
     plugins: [VitePWA({
       strategies: "generateSW",
-      outDir: ".output/public",
+      // Nitro assembles the deployable static bundle before this plugin writes its worker.
+      // On Vercel that bundle is .vercel/output/static, so a worker written to .output/public
+      // is left behind and /sw.js falls through to the SSR function as a 404.
+      outDir: process.env["VERCEL"] ? ".vercel/output/static" : ".output/public",
       filename: "sw.js",
       injectRegister: null,
       registerType: "autoUpdate",

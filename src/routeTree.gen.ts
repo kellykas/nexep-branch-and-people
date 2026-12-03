@@ -25,6 +25,7 @@ import { Route as RequestsRouteImport } from './routes/requests'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StaffPortalRouteImport } from './routes/staff-portal'
+import { Route as StartRouteImport } from './routes/start'
 import { Route as IdTokenRouteImport } from './routes/id.$token'
 import { Route as RequestIndexRouteImport } from './routes/request.index'
 import { Route as RequestTokenRouteImport } from './routes/request.$token'
@@ -110,6 +111,11 @@ const StaffPortalRoute = StaffPortalRouteImport.update({
   path: '/staff-portal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StartRoute = StartRouteImport.update({
+  id: '/start',
+  path: '/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IdTokenRoute = IdTokenRouteImport.update({
   id: '/id/$token',
   path: '/id/$token',
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/staff-portal': typeof StaffPortalRoute
+  '/start': typeof StartRoute
   '/id/$token': typeof IdTokenRoute
   '/request/$token': typeof RequestTokenRoute
   '/request/': typeof RequestIndexRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/staff-portal': typeof StaffPortalRoute
+  '/start': typeof StartRoute
   '/id/$token': typeof IdTokenRoute
   '/request/$token': typeof RequestTokenRoute
   '/request': typeof RequestIndexRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/staff-portal': typeof StaffPortalRoute
+  '/start': typeof StartRoute
   '/id/$token': typeof IdTokenRoute
   '/request/$token': typeof RequestTokenRoute
   '/request/': typeof RequestIndexRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/settings'
     | '/staff-portal'
+    | '/start'
     | '/id/$token'
     | '/request/$token'
     | '/request/'
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/settings'
     | '/staff-portal'
+    | '/start'
     | '/id/$token'
     | '/request/$token'
     | '/request'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/settings'
     | '/staff-portal'
+    | '/start'
     | '/id/$token'
     | '/request/$token'
     | '/request/'
@@ -282,6 +294,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SettingsRoute: typeof SettingsRoute
   StaffPortalRoute: typeof StaffPortalRoute
+  StartRoute: typeof StartRoute
   IdTokenRoute: typeof IdTokenRoute
   ReceiptKindIdRoute: typeof ReceiptKindIdRoute
 }
@@ -400,6 +413,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffPortalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/start': {
+      id: '/start'
+      path: '/start'
+      fullPath: '/start'
+      preLoaderRoute: typeof StartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/id/$token': {
       id: '/id/$token'
       path: '/id/$token'
@@ -461,6 +481,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SettingsRoute: SettingsRoute,
   StaffPortalRoute: StaffPortalRoute,
+  StartRoute: StartRoute,
   IdTokenRoute: IdTokenRoute,
   ReceiptKindIdRoute: ReceiptKindIdRoute,
 }

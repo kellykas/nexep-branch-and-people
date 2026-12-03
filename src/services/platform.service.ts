@@ -61,8 +61,22 @@ export async function listCompanies(): Promise<PlatformCompany[]> {
   }));
 }
 
-export async function createCompany(input: NewCompanyInput): Promise<CreatedCompany> {
-  return createCompanyFn({ data: { ...input, accessToken: await currentAccessToken() } });
+/**
+ * Creates the company, its seeded books and its administrator's sign-in. When
+ * the form came from a subscription request, its id is sent too so the request
+ * is marked approved against the new company in the same action.
+ */
+export async function createCompany(
+  input: NewCompanyInput,
+  applicationId?: string,
+): Promise<CreatedCompany> {
+  return createCompanyFn({
+    data: {
+      ...input,
+      ...(applicationId ? { applicationId } : {}),
+      accessToken: await currentAccessToken(),
+    },
+  });
 }
 
 /**
