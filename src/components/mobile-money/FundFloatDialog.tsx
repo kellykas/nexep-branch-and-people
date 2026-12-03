@@ -61,6 +61,7 @@ export function FundFloatDialog({
   open,
   saving,
   balance,
+  hasRate,
   onOpenChange,
   onSave,
 }: {
@@ -71,6 +72,8 @@ export function FundFloatDialog({
   saving: boolean;
   /** Current float balance for the chosen network and currency, when known. */
   balance: (network: string, currency: string) => Money | null;
+  /** Whether the currency has a published buy rate; UGX needs none. */
+  hasRate: (currency: string) => boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (values: FundFloatValues) => void;
 }) {
@@ -84,6 +87,9 @@ export function FundFloatDialog({
 
   const typed = amount.trim();
   const parsed = typed !== "" && /^\d*\.?\d*$/.test(typed) ? parseAmount(typed, currency) : null;
+  // A foreign float is valued in UGX at the published buy rate, so without one
+  // the database refuses the posting. Say so here rather than after the save.
+  const missingRate = currency !== "UGX" && !hasRate(currency);
   const current = balance(network, currency);
   const after = parsed && parsed.minor > 0n ? money((current?.minor ?? 0n) + parsed.minor, currency) : null;
 
@@ -95,6 +101,10 @@ export function FundFloatDialog({
     }
     if (!branchId) {
       setError("Choose the branch this float belongs to.");
+      return;
+    }
+    if (missingRate) {
+      setError(`Publish a ${currency} rate before adding a ${currency} float.`);
       return;
     }
     if (!parsed || parsed.minor <= 0n) {
@@ -130,6 +140,19 @@ export function FundFloatDialog({
           </DialogHeader>
 
           <FormError message={error} />
+
+          {missingRate && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              <p className="font-medium">No published rate for {currency}</p>
+              <p className="mt-1">
+                A {currency} float is valued in UGX at the day&apos;s buy rate. Until a {currency}{" "}
+                rate is published this money cannot be posted, so it cannot be added yet.
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
@@ -238,7 +261,7 @@ export function FundFloatDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || !network || !branchId}>
+            <Button type="submit" disabled={saving || !network || !branchId || missingRate}>
               {saving ? "Adding…" : "Add float"}
             </Button>
           </DialogFooter>

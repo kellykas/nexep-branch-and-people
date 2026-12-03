@@ -1,14 +1,28 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
+import { FundFloatDialog, type FundFloatValues } from "@/components/mobile-money/FundFloatDialog";
 import { t } from "@/domain/i18n";
 import { AccessDenied, DataTable, PageHeader, SectionCard, StatCard } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/domain/money";
+import { BASE_CURRENCY } from "@/domain/currency";
+import { foreignValueOfUgx } from "@/domain/forex";
+import { formatMoney, type Money } from "@/domain/money";
 import { can } from "@/domain/access";
+import { activeCurrencies, activeNetworks } from "@/domain/referenceData";
 import { useSession } from "@/hooks/use-session";
+import { accountBalancesQuery } from "@/services/ledger.service";
+import { fxRatesQuery, latestRates } from "@/services/forex.service";
+import { fundMomoFloat } from "@/services/momoFloat.service";
+import {
+  fxCurrenciesQuery,
+  momoCurrencyFloatsQuery,
+  momoNetworksQuery,
+} from "@/services/referenceData.service";
+import { branchesQuery } from "@/services/staff.service";
 import {
   CASH_KIND_LABELS,
   cashQuery,
@@ -36,7 +50,85 @@ export const Route = createFileRoute("/cash")({
 function Cash() {
   const { viewer } = useSession();
   const allowed = Boolean(viewer && can(viewer.roles, "cash.manage"));
+  // Putting money into a network float is an owner decision, like giving float.
+  const canAllocate = Boolean(viewer && can(viewer.roles, "floats.allocate"));
   const snapshot = useQuery({ ...cashQuery, enabled: allowed });
+  const networks = useQuery({ ...momoNetworksQuery, enabled: canAllocate });
+  const branches = useQuery({ ...branchesQuery, enabled: canAllocate });
+  const fxRates = useQuery({ ...fxRatesQuery, enabled: canAllocate });
+  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canAllocate });
+  const currencyFloats = useQuery({ ...momoCurrencyFloatsQuery, enabled: canAllocate });
+  const balances = useQuery({ ...accountBalancesQuery, enabled: canAllocate });
+  const queryClient = useQueryClient();
+  const [fundForm, setFundForm] = useState(false);
+
+  const networkOptions = useMemo(
+    () =>
+      activeNetworks(networks.data ?? []).map((network) => ({
+        code: network.code,
+        name: network.name,
+      })),
+    [networks.data],
+  );
+  const branchOptions = useMemo(
+    () => (branches.data ?? []).map((branch) => ({
+      id: branch.id,
+      code: branch.code,
+      name: branch.name,
+    })),
+    [branches.data],
+  );
+  const currencyOptions = useMemo(
+    () => [
+      { code: BASE_CURRENCY, name: "Ugandan Shilling" },
+      ...activeCurrencies(fxCurrencies.data ?? []).map((currency) => ({
+        code: currency.code,
+        name: currency.name,
+      })),
+    ],
+    [fxCurrencies.data],
+  );
+  const buyRateByCurrency = useMemo(() => {
+    const rates = new Map<string, string>();
+    for (const rate of latestRates(fxRates.data ?? [])) rates.set(rate.currency, rate.buyRate);
+    return rates;
+  }, [fxRates.data]);
+  // Float balances keyed by network and currency. The ledger is in UGX, so a
+  // foreign float is shown back in its own currency at today's buy rate.
+  const floatBalances = useMemo(() => {
+    const balancesByCode = new Map(
+      (balances.data ?? []).map((account) => [account.code, account.balance]),
+    );
+    const byPair = new Map<string, Money>();
+    const add = (network: string, accountCode: string, currency: string) => {
+      const ledger = balancesByCode.get(accountCode);
+      if (!ledger) return;
+      const rate = buyRateByCurrency.get(currency);
+      const shown =
+        currency === BASE_CURRENCY || !rate ? ledger : (foreignValueOfUgx(ledger, rate, currency) ?? ledger);
+      byPair.set(`${network}:${currency}`, shown);
+    };
+    for (const network of networks.data ?? []) {
+      add(network.code, network.floatAccountCode, BASE_CURRENCY);
+    }
+    for (const float of currencyFloats.data ?? []) {
+      add(float.network, float.floatAccountCode, float.currency);
+    }
+    return byPair;
+  }, [balances.data, networks.data, currencyFloats.data, buyRateByCurrency]);
+
+  const fundFloat = useMutation({
+    mutationFn: (values: FundFloatValues) =>
+      fundMomoFloat({ ...values, idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => {
+      toast.success("Float added and posted to the ledger.");
+      void queryClient.invalidateQueries({ queryKey: ["cash"] });
+      void queryClient.invalidateQueries({ queryKey: ["momo"] });
+      void queryClient.invalidateQueries({ queryKey: ["ledger"] });
+      setFundForm(false);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
 
   if (!allowed) {
     return (
@@ -63,14 +155,21 @@ function Cash() {
         title={t("Cash & Float")}
         description={t("Tills, safes, mobile money float and reconciliation.")}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void snapshot.refetch()}
-            disabled={snapshot.isFetching}
-          >
-            {snapshot.isFetching ? "Refreshing…" : "Refresh"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canAllocate && (
+              <Button size="sm" onClick={() => setFundForm(true)}>
+                Add float
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void snapshot.refetch()}
+              disabled={snapshot.isFetching}
+            >
+              {snapshot.isFetching ? "Refreshing…" : "Refresh"}
+            </Button>
+          </div>
         }
       />
 
@@ -151,6 +250,20 @@ function Cash() {
         Every figure above is derived from posted journal entries, so it always agrees with the
         ledger. An empty ledger shows zeros here.
       </div>
+
+      {fundForm && (
+        <FundFloatDialog
+          networks={networkOptions}
+          currencies={currencyOptions}
+          branches={branchOptions}
+          open
+          saving={fundFloat.isPending}
+          balance={(network, currency) => floatBalances.get(`${network}:${currency}`) ?? null}
+          hasRate={(currency) => buyRateByCurrency.has(currency)}
+          onOpenChange={setFundForm}
+          onSave={(values) => fundFloat.mutate(values)}
+        />
+      )}
     </AppShell>
   );
 }

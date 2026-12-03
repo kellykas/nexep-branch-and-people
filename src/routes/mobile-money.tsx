@@ -1250,6 +1250,7 @@ function MobileMoney() {
           balance={(network, currency) =>
             floatBalances.get(network)?.find((row) => row.currency === currency)?.amount ?? null
           }
+          hasRate={(currency) => buyRateByCurrency.has(currency)}
           onOpenChange={setFundForm}
           onSave={(values) => fundFloat.mutate(values)}
         />
