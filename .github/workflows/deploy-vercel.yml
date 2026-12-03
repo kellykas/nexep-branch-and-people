@@ -25,7 +25,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Nothing reaches production while the deployed project still answers an
+  # anonymous caller on a table, function or bucket that should be closed. The
+  # check reads the live project, so it catches drift from the dashboard too.
+  # Missing secrets warn and skip rather than blocking a first deploy.
+  exposure:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SECURITY_CHECK_EMAIL: ${{ secrets.SECURITY_CHECK_EMAIL }}
+      SECURITY_CHECK_PASSWORD: ${{ secrets.SECURITY_CHECK_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Probe as an anonymous caller
+        if: env.VITE_SUPABASE_URL != '' && env.VITE_SUPABASE_PUBLISHABLE_KEY != ''
+        run: npm run security:anon
+
+      - name: Probe as a signed-in company user
+        if: env.SECURITY_CHECK_EMAIL != '' && env.SECURITY_CHECK_PASSWORD != ''
+        run: node scripts/anon-exposure.mjs --signed-in
+
+      - name: Explain missing configuration
+        if: env.VITE_SUPABASE_URL == '' || env.VITE_SUPABASE_PUBLISHABLE_KEY == ''
+        run: |
+          echo "::warning title=Exposure check skipped::Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as repository secrets so deploys are gated on it."
+
   deploy:
+    needs: exposure
     runs-on: ubuntu-latest
     env:
       VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
