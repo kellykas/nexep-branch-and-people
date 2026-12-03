@@ -8,13 +8,18 @@
 -- leaked, because the policy is TO authenticated, but an anonymous caller could
 -- still query the table and probe it. Remove the privilege outright.
 --
--- SELECT for authenticated stays: the policy needs a privilege underneath it.
--- Writes stay with the service role, which the platform functions use.
+-- No client writes this table either. Every platform action that changes a
+-- company runs in a server function with the service role, which is not subject
+-- to these grants, and a signed-in company only ever reads its own row. So
+-- authenticated keeps SELECT for the policy and loses the rest of what the
+-- default privileges handed it; INSERT, UPDATE and DELETE stop at the grant
+-- before RLS is even consulted.
 
 BEGIN;
 
 REVOKE ALL ON TABLE public.companies FROM anon;
 REVOKE ALL ON TABLE public.companies FROM PUBLIC;
+REVOKE ALL ON TABLE public.companies FROM authenticated;
 
 GRANT SELECT ON TABLE public.companies TO authenticated;
 
