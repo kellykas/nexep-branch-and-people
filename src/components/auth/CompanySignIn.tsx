@@ -14,7 +14,7 @@ import {
 import { useBranding } from "@/hooks/use-branding";
 import { useLanguage } from "@/hooks/use-language";
 import { useSession } from "@/hooks/use-session";
-import { requestPasswordReset } from "@/services/auth.service";
+import { authErrorMessage, requestPasswordReset } from "@/services/auth.service";
 import { submitCompanyApplication } from "@/services/company-applications.service";
 
 type Mode = "signin" | "reset" | "register";
@@ -152,7 +152,14 @@ export function CompanySignIn() {
     try {
       await signIn(parsed.data.email, parsed.data.password);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("Sign-in failed. Try again."));
+      const message = caught instanceof Error ? caught.message : t("Sign-in failed. Try again.");
+      // An approved admin gets a one-time setup link, not a password, so a wrong
+      // password and a password not yet set look the same to Supabase. Say both.
+      setError(
+        message === authErrorMessage("Invalid login credentials")
+          ? t("Incorrect email or password. If you were just approved, open the setup link we sent you to set your password first.")
+          : message,
+      );
     } finally {
       setPending(false);
     }
