@@ -13,22 +13,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   momoNetworkSchema,
   type MomoNetworkForm,
   type MomoNetworkRecord,
 } from "@/domain/referenceData";
-
-export interface FloatAccountOption {
-  code: string;
-  name: string;
-}
 
 /**
  * Adds or edits a mobile money network. The code is fixed once the network
@@ -36,7 +24,6 @@ export interface FloatAccountOption {
  */
 export function MomoNetworkDialog({
   network,
-  floatAccounts,
   open,
   saving,
   onOpenChange,
@@ -44,7 +31,6 @@ export function MomoNetworkDialog({
 }: {
   /** The network being edited, or null to add one. */
   network: MomoNetworkRecord | null;
-  floatAccounts: FloatAccountOption[];
   open: boolean;
   saving: boolean;
   onOpenChange: (open: boolean) => void;
@@ -53,9 +39,6 @@ export function MomoNetworkDialog({
   const editing = Boolean(network);
   const [code, setCode] = useState(network?.code ?? "");
   const [name, setName] = useState(network?.name ?? "");
-  // A new network is given its own float account by the database, so only an
-  // existing one can be moved to a different active account here.
-  const [floatAccountCode, setFloatAccountCode] = useState(network?.floatAccountCode ?? "");
   const [active, setActive] = useState(network?.active ?? true);
   const [sortOrder, setSortOrder] = useState(String(network?.sortOrder ?? 100));
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +48,6 @@ export function MomoNetworkDialog({
     const parsed = momoNetworkSchema.safeParse({
       code,
       name,
-      floatAccountCode: editing ? floatAccountCode : undefined,
       active,
       sortOrder,
     });
@@ -84,8 +66,8 @@ export function MomoNetworkDialog({
           <DialogHeader>
             <DialogTitle>{editing ? "Edit network" : "Add network"}</DialogTitle>
             <DialogDescription>
-              Each network pays and receives through its own float account, so its balance stays
-              separate from the other networks.
+              Each network keeps two floats — mobile money in the network and cash in hand — in USD,
+              UGX and Congolese francs, with USD as the principal currency.
             </DialogDescription>
           </DialogHeader>
 
@@ -122,35 +104,14 @@ export function MomoNetworkDialog({
             </div>
           </div>
 
-          {editing ? (
-            <div className="space-y-2">
-              <Label>Float account</Label>
-              <Select value={floatAccountCode} onValueChange={setFloatAccountCode}>
-                <SelectTrigger aria-label="Float account">
-                  <SelectValue placeholder="Choose an account" />
-                </SelectTrigger>
-                <SelectContent>
-                  {floatAccounts.map((account) => (
-                    <SelectItem key={account.code} value={account.code}>
-                      {account.code} · {account.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Move this wallet to another active account. Entries already posted stay on the
-                account they used.
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-md border bg-muted/40 p-3">
-              <p className="text-sm font-medium">Its own float account</p>
-              <p className="text-xs text-muted-foreground">
-                A dedicated asset account is created for this wallet, so its float never mixes with
-                the till or another network. You can move it to a different account afterwards.
-              </p>
-            </div>
-          )}
+          <div className="rounded-md border bg-muted/40 p-3">
+            <p className="text-sm font-medium">Six float accounts</p>
+            <p className="text-xs text-muted-foreground">
+              Adding a network creates a mobile money float and a cash float in USD, UGX and
+              Congolese francs. Each float has its own asset account, so no wallet mixes with the
+              till or another network.
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">

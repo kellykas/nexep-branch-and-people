@@ -140,9 +140,15 @@ INSERT INTO public.fx_rates (company_id, currency, buy_rate, sell_rate) VALUES
   ('22222222-2222-4222-8222-222222222222', 'USD', 3700, 3800);
 
 INSERT INTO public.momo_networks (company_id, code, name, float_account_code) VALUES
-  ('11111111-1111-4111-8111-111111111111', 'mtn', 'MTN Mobile Money', '1000'),
-  ('22222222-2222-4222-8222-222222222222', 'mtn', 'MTN Mobile Money', '1000'),
-  ('22222222-2222-4222-8222-222222222222', 'airtel', 'Airtel Money', '1000');
+  ('11111111-1111-4111-8111-111111111111', 'mtn', 'MTN Mobile Money', '1110'),
+  ('22222222-2222-4222-8222-222222222222', 'mtn', 'MTN Mobile Money', '1110'),
+  ('22222222-2222-4222-8222-222222222222', 'airtel', 'Airtel Money', '1120');
+
+-- Every network holds two floats (mobile money and cash), each in USD, UGX
+-- and CDF. The two existing accounts are reused for mobile money UGX; the
+-- function creates the other five per network, exactly as the migration does.
+SELECT private.ensure_momo_network_floats(n.company_id, n.code)
+  FROM public.momo_networks n;
 
 -- 6. Trading rows ---------------------------------------------------------
 
@@ -218,10 +224,6 @@ INSERT INTO public.currency_transfers
   ('22222222-2222-4222-8222-222222222222', 'USD', 35, '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000004', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb0001');
 
 -- 7. Mobile money floats and reversals ------------------------------------
-
-INSERT INTO public.momo_currency_floats (company_id, network, currency, float_account_code) VALUES
-  ('11111111-1111-4111-8111-111111111111', 'mtn', 'USD', '1000'),
-  ('22222222-2222-4222-8222-222222222222', 'mtn', 'USD', '1000');
 
 INSERT INTO public.momo_staff_floats (company_id, user_id, network, currency, amount, created_by) VALUES
   ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0002', 'mtn', 'UGX', 100000, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0001'),

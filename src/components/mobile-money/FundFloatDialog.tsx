@@ -20,11 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { PRINCIPAL_CURRENCY } from "@/domain/currency";
 import { formatMoney, money, toDecimalString, type Money } from "@/domain/money";
-import { parseAmount } from "@/domain/momoFloat";
+import { NETWORK_FLOAT_TYPES, parseAmount, type NetworkFloatType } from "@/domain/momoFloat";
 
 export interface FundFloatValues {
   network: string;
+  floatType: NetworkFloatType;
   currency: string;
   /** Positive decimal in `currency`. */
   amount: string;
@@ -74,8 +76,8 @@ export function FundFloatDialog({
   /** Keeps the dialog mounted (so typed values survive) while another dialog is on top. */
   hidden?: boolean | undefined;
   saving: boolean;
-  /** Current float balance for the chosen network and currency, when known. */
-  balance: (network: string, currency: string) => Money | null;
+  /** Current float balance for the chosen network, float type and currency, when known. */
+  balance: (network: string, floatType: NetworkFloatType, currency: string) => Money | null;
   /** Whether the currency has a published buy rate; UGX needs none. */
   hasRate: (currency: string) => boolean;
   /** Opens the publish rate dialog for the currency. Omit when the viewer cannot publish rates. */
@@ -84,7 +86,8 @@ export function FundFloatDialog({
   onSave: (values: FundFloatValues) => void;
 }) {
   const [network, setNetwork] = useState(networks[0]?.code ?? "");
-  const [currency, setCurrency] = useState(currencies[0]?.code ?? "UGX");
+  const [floatType, setFloatType] = useState<NetworkFloatType>("mobile_money");
+  const [currency, setCurrency] = useState(currencies[0]?.code ?? PRINCIPAL_CURRENCY);
   const [amount, setAmount] = useState("");
   const [source, setSource] = useState<"cash" | "bank">("cash");
   const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
@@ -96,8 +99,9 @@ export function FundFloatDialog({
   // A foreign float is valued in UGX at the published buy rate, so without one
   // the database refuses the posting. Say so here rather than after the save.
   const missingRate = currency !== "UGX" && !hasRate(currency);
-  const current = balance(network, currency);
-  const after = parsed && parsed.minor > 0n ? money((current?.minor ?? 0n) + parsed.minor, currency) : null;
+  const current = balance(network, floatType, currency);
+  const after =
+    parsed && parsed.minor > 0n ? money((current?.minor ?? 0n) + parsed.minor, currency) : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,6 +128,7 @@ export function FundFloatDialog({
     setError(null);
     onSave({
       network,
+      floatType,
       currency,
       amount: toDecimalString(parsed),
       source,
@@ -139,9 +144,9 @@ export function FundFloatDialog({
           <DialogHeader>
             <DialogTitle>Add float</DialogTitle>
             <DialogDescription>
-              Move money from cash or the bank into a network&apos;s float for one currency. It is
-              posted to the ledger, so every transaction in that currency runs through this
-              balance.
+              Move money from cash or the bank into one of a network&apos;s floats. Mobile money is
+              the money in the network; cash float is the money held in hand. Each is kept in USD,
+              UGX and Congolese francs.
             </DialogDescription>
           </DialogHeader>
 
@@ -169,6 +174,25 @@ export function FundFloatDialog({
               )}
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label>Float</Label>
+            <Select
+              value={floatType}
+              onValueChange={(value) => setFloatType(value as NetworkFloatType)}
+            >
+              <SelectTrigger aria-label="Float">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {NETWORK_FLOAT_TYPES.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label} · {option.hint}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
@@ -218,10 +242,7 @@ export function FundFloatDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Money comes from</Label>
-              <Select
-                value={source}
-                onValueChange={(value) => setSource(value as "cash" | "bank")}
-              >
+              <Select value={source} onValueChange={(value) => setSource(value as "cash" | "bank")}>
                 <SelectTrigger aria-label="Money comes from">
                   <SelectValue />
                 </SelectTrigger>

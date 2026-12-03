@@ -951,23 +951,29 @@ export type Database = {
           },
         ];
       };
-      momo_currency_floats: {
+      momo_network_floats: {
         Row: {
+          company_id: string;
           created_at: string;
           currency: string;
           float_account_code: string;
+          float_type: string;
           network: string;
         };
         Insert: {
+          company_id?: string;
           created_at?: string;
           currency: string;
           float_account_code: string;
+          float_type: string;
           network: string;
         };
         Update: {
+          company_id?: string;
           created_at?: string;
           currency?: string;
           float_account_code?: string;
+          float_type?: string;
           network?: string;
         };
         Relationships: [];
@@ -1318,6 +1324,19 @@ export type Database = {
         Returns: string;
       };
       claim_initial_admin: { Args: never; Returns: boolean };
+      fund_momo_float: {
+        Args: {
+          _amount: number;
+          _branch_id: string;
+          _currency: string;
+          _float_type?: string;
+          _idempotency_key?: string | null;
+          _network: string;
+          _note?: string;
+          _source: string;
+        };
+        Returns: string;
+      };
       delete_fx_currency: { Args: { _code: string }; Returns: undefined };
       delete_momo_network: { Args: { _code: string }; Returns: undefined };
       has_role: {

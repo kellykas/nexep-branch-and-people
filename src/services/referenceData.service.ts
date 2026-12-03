@@ -30,25 +30,17 @@ interface FxCurrencyRow {
   sort_order: number;
 }
 
-interface AccountRow {
-  code: string;
-  name: string;
-}
-
-export interface FloatAccountOption {
-  code: string;
-  name: string;
-}
-
-/** One wallet float: the currency it holds and the asset account it posts to. */
-export interface MomoCurrencyFloat {
+/** One network float: its type, currency and the asset account it posts to. */
+export interface MomoNetworkFloat {
   network: string;
+  floatType: "mobile_money" | "cash";
   currency: string;
   floatAccountCode: string;
 }
 
-interface MomoCurrencyFloatRow {
+interface MomoNetworkFloatRow {
   network: string;
+  float_type: string;
   currency: string;
   float_account_code: string;
 }
@@ -93,38 +85,19 @@ export async function listFxCurrencies(): Promise<FxCurrencyRecord[]> {
 }
 
 /**
- * Asset accounts a wallet's float can be held in. Mobile money float accounts
- * are listed first so a new network does not default to cash on hand, which
- * would mix the wallet's balance into the till.
+ * The floats each network holds: mobile money and cash, in USD, UGX and CDF,
+ * so the page can show what is left in every wallet rather than only UGX.
  */
-export async function listFloatAccounts(): Promise<FloatAccountOption[]> {
+export async function listMomoNetworkFloats(): Promise<MomoNetworkFloat[]> {
   const { data, error } = await supabase
-    .from("accounts")
-    .select("code, name")
-    .eq("type", "asset")
-    .eq("active", true)
-    .order("code");
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as AccountRow[]).sort(
-    (a, b) =>
-      Number(/float/i.test(b.name)) - Number(/float/i.test(a.name)) || a.code.localeCompare(b.code),
-  );
-}
-
-/**
- * The per-currency floats each network holds, so the page can show what is left
- * in every wallet rather than only the UGX account.
- */
-export async function listMomoCurrencyFloats(): Promise<MomoCurrencyFloat[]> {
-  const { data, error } = await supabase
-    .from("momo_currency_floats")
-    .select("network, currency, float_account_code")
+    .from("momo_network_floats")
+    .select("network, float_type, currency, float_account_code")
     .order("currency");
-  // A deployment without the per-currency float migration reads only the
-  // network's own UGX float; the page must keep working until it is run.
+  // A deployment without this migration has no float rows yet.
   if (error) return [];
-  return ((data ?? []) as MomoCurrencyFloatRow[]).map((row) => ({
+  return ((data ?? []) as MomoNetworkFloatRow[]).map((row) => ({
     network: row.network,
+    floatType: row.float_type === "cash" ? "cash" : "mobile_money",
     currency: row.currency,
     floatAccountCode: row.float_account_code,
   }));
@@ -174,14 +147,8 @@ export const fxCurrenciesQuery = queryOptions({
   staleTime: 60_000,
 });
 
-export const floatAccountsQuery = queryOptions({
-  queryKey: ["reference", "float-accounts"],
-  queryFn: listFloatAccounts,
-  staleTime: 300_000,
-});
-
-export const momoCurrencyFloatsQuery = queryOptions({
-  queryKey: ["reference", "momo-currency-floats"],
-  queryFn: listMomoCurrencyFloats,
+export const momoNetworkFloatsQuery = queryOptions({
+  queryKey: ["reference", "momo-network-floats"],
+  queryFn: listMomoNetworkFloats,
   staleTime: 60_000,
 });

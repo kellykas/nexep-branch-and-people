@@ -3,14 +3,7 @@
  * only supplies display defaults. Exchange rates are NEVER defined here.
  */
 
-export type CurrencyCode =
-  | "UGX"
-  | "USD"
-  | "EUR"
-  | "GBP"
-  | "KES"
-  | "CDF"
-  | (string & {});
+export type CurrencyCode = "UGX" | "USD" | "EUR" | "GBP" | "KES" | "CDF" | (string & {});
 
 export interface CurrencyInfo {
   code: CurrencyCode;
@@ -35,3 +28,21 @@ export function getCurrency(code: CurrencyCode): CurrencyInfo {
 
 export const BASE_CURRENCY: CurrencyCode = "UGX";
 export const BASECURRENCY: CurrencyCode = BASE_CURRENCY;
+
+/**
+ * The currency network floats are stated in first. Every float is still valued
+ * in UGX in the ledger; USD is only the one the business thinks in.
+ */
+export const PRINCIPAL_CURRENCY: CurrencyCode = "USD";
+
+/** USD first, then the UGX ledger base, then the franc, then anything else. */
+export function currencyRank(code: string): number {
+  if (code === PRINCIPAL_CURRENCY) return 0;
+  if (code === BASE_CURRENCY) return 1;
+  if (code === "CDF") return 2;
+  return 3;
+}
+
+export function compareCurrencies(a: string, b: string): number {
+  return currencyRank(a) - currencyRank(b) || a.localeCompare(b);
+}

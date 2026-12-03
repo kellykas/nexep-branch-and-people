@@ -17,7 +17,7 @@ import {
   type JournalEntry,
   type LedgerAccountBalance,
 } from "./ledger.service";
-import { loadFloatAccountCodes } from "./cash.service";
+import { loadFloatAccounts, type FloatAccountRef } from "./cash.service";
 
 export interface DashboardTotal {
   label: string;
@@ -28,7 +28,7 @@ export interface DashboardTotal {
 export interface CashLine {
   code: string;
   label: string;
-  kind: "physical_cash" | "bank" | "electronic_float";
+  kind: "physical_cash" | "bank" | "electronic_float" | "cash_float";
   amount: Money;
 }
 
@@ -86,8 +86,8 @@ export interface DashboardInput {
   entries: JournalEntry[];
   branches: { id: string; name: string }[];
   totalPostings: number;
-  /** Accounts holding a wallet's float, from momo_networks. */
-  floatAccountCodes: string[];
+  /** Accounts holding a network's floats, from momo_network_floats. */
+  floatAccounts: FloatAccountRef[];
 }
 
 export function buildDashboardSnapshot(input: DashboardInput): DashboardCore {
@@ -105,11 +105,10 @@ export function buildDashboardSnapshot(input: DashboardInput): DashboardCore {
     amount: typeTotals.get(type) ?? zero(),
   }));
 
-  const floatCodes = new Set(input.floatAccountCodes);
+  const floatKinds = new Map(input.floatAccounts.map((float) => [float.code, float.kind]));
   const cash: CashLine[] = input.balances
     .map((account) => {
-      const kind =
-        CASH_ACCOUNTS[account.code] ?? (floatCodes.has(account.code) ? "electronic_float" : null);
+      const kind = CASH_ACCOUNTS[account.code] ?? floatKinds.get(account.code) ?? null;
       return kind
         ? { code: account.code, label: account.name, kind, amount: account.balance }
         : null;
@@ -245,7 +244,7 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
     supabase.from("branches").select("id, name").order("name"),
     supabase.from("journal_entries").select("id", { count: "exact", head: true }),
     loadFlow(months),
-    loadFloatAccountCodes(),
+    loadFloatAccounts(),
   ]);
 
   if (branchResult.error) throw new Error(branchResult.error.message);
@@ -259,7 +258,7 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       entries,
       branches: branchResult.data ?? [],
       totalPostings: countResult.count ?? 0,
-      floatAccountCodes: floats.codes,
+      floatAccounts: floats.floatAccounts,
     }),
   };
 }

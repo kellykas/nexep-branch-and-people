@@ -56,6 +56,7 @@ export interface AllocateStaffFloatInput {
 
 export interface FundMomoFloatInput {
   network: string;
+  floatType: "mobile_money" | "cash";
   currency: string;
   /** Positive decimal in `currency`. */
   amount: string;
@@ -85,6 +86,7 @@ export async function fundMomoFloat(input: FundMomoFloatInput): Promise<string> 
   const client = supabase as unknown as UntypedRpcClient;
   const { data, error } = await client.rpc("fund_momo_float", {
     _network: input.network,
+    _float_type: input.floatType,
     _currency: input.currency,
     _amount: toDecimalString(parseAmount(input.amount, input.currency)),
     _source: input.source,

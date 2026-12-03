@@ -39,7 +39,10 @@ const emptyInput = {
   entries: [] as JournalEntry[],
   branches: [] as { id: string; name: string }[],
   totalPostings: 0,
-  floatAccountCodes: ["1110", "1120"],
+  floatAccounts: [
+    { code: "1110", kind: "electronic_float" as const },
+    { code: "1120", kind: "electronic_float" as const },
+  ],
 };
 
 describe("buildDashboardSnapshot", () => {
@@ -121,7 +124,7 @@ describe("buildDashboardSnapshot", () => {
       ...emptyInput,
       totalPostings: 1,
       // Only the added wallet's account is a float now, so the seeded codes are not.
-      floatAccountCodes: ["1130"],
+      floatAccounts: [{ code: "1130", kind: "electronic_float" }],
       balances: [
         account({
           accountId: "m",
@@ -136,6 +139,38 @@ describe("buildDashboardSnapshot", () => {
 
     expect(snapshot.cash.map((line) => [line.code, line.kind])).toEqual([
       ["1130", "electronic_float"],
+    ]);
+  });
+
+  it("shows a network's cash float apart from its mobile money float", () => {
+    const snapshot = buildDashboardSnapshot({
+      ...emptyInput,
+      totalPostings: 1,
+      floatAccounts: [
+        { code: "1110", kind: "electronic_float" },
+        { code: "1111", kind: "cash_float" },
+      ],
+      balances: [
+        account({
+          accountId: "m",
+          code: "1110",
+          name: "MTN mobile money float",
+          balance: ugx(300),
+          credit: ugx(300),
+        }),
+        account({
+          accountId: "c",
+          code: "1111",
+          name: "MTN cash float",
+          balance: ugx(120),
+          credit: ugx(120),
+        }),
+      ],
+    });
+
+    expect(snapshot.cash.map((line) => [line.code, line.kind])).toEqual([
+      ["1110", "electronic_float"],
+      ["1111", "cash_float"],
     ]);
   });
 

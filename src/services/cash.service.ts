@@ -16,7 +16,13 @@ import {
   type LedgerAccountBalance,
 } from "./ledger.service";
 
-export type CashKind = "physical_cash" | "bank" | "electronic_float" | "imprest";
+export type CashKind = "physical_cash" | "bank" | "electronic_float" | "cash_float" | "imprest";
+
+/** A network's float account, either money in the network or cash in hand. */
+export interface FloatAccountRef {
+  code: string;
+  kind: "electronic_float" | "cash_float";
+}
 
 /**
  * Cash positions with a fixed kind. Mobile money floats are deliberately absent:
@@ -34,29 +40,33 @@ export const CASH_POSITIONS: Record<string, CashKind> = {
 export const SEEDED_FLOAT_CODES: readonly string[] = ["1110", "1120"];
 
 /**
- * The asset accounts that hold a wallet's float, taken from momo_networks so a
- * network added by the company appears as a float without a code change. Falls
- * back to the seeded MTN and Airtel accounts before that setup has been run.
+ * The asset accounts that hold a network's floats. A network added by the
+ * company appears without a code change. Falls back to the seeded MTN and
+ * Airtel accounts, as mobile money, before that setup has been run.
  */
-export function resolveFloatAccountCodes(
-  rows: { float_account_code: string }[] | null | undefined,
+export function resolveFloatAccounts(
+  rows: { float_account_code: string; float_type?: string }[] | null | undefined,
   failed = false,
-): string[] {
-  if (failed) return [...SEEDED_FLOAT_CODES];
-  const codes = [
-    ...new Set(
-      (rows ?? [])
-        .map((row) => row.float_account_code)
-        .filter((code): code is string => Boolean(code)),
-    ),
-  ];
-  return codes.length > 0 ? codes : [...SEEDED_FLOAT_CODES];
+): FloatAccountRef[] {
+  if (failed) return SEEDED_FLOAT_CODES.map((code) => ({ code, kind: "electronic_float" }));
+  const accounts = new Map<string, FloatAccountRef>();
+  for (const row of rows ?? []) {
+    if (!row.float_account_code) continue;
+    accounts.set(row.float_account_code, {
+      code: row.float_account_code,
+      kind: row.float_type === "cash" ? "cash_float" : "electronic_float",
+    });
+  }
+  return accounts.size > 0
+    ? [...accounts.values()]
+    : SEEDED_FLOAT_CODES.map((code) => ({ code, kind: "electronic_float" }));
 }
 
 export const CASH_KIND_LABELS: Record<CashKind, string> = {
   physical_cash: "Physical cash",
   bank: "Bank",
-  electronic_float: "MoMo float",
+  electronic_float: "Mobile money float",
+  cash_float: "Cash float",
   imprest: "Imprest",
 };
 
@@ -88,6 +98,7 @@ export interface CashTotals {
   physical: Money;
   bank: Money;
   float: Money;
+  cashFloat: Money;
   imprest: Money;
   total: Money;
 }
@@ -104,8 +115,8 @@ export interface CashInput {
   balances: LedgerAccountBalance[];
   entries: JournalEntry[];
   branches: { id: string; name: string }[];
-  /** Accounts holding a wallet's float, from momo_networks. */
-  floatAccountCodes: string[];
+  /** Accounts holding a network's floats, from momo_network_floats. */
+  floatAccounts: FloatAccountRef[];
 }
 
 const zero = () => money(0n, BASE_CURRENCY);
@@ -123,12 +134,10 @@ export function buildCashSnapshot(input: CashInput): CashSnapshot {
   const accountById = new Map(input.balances.map((account) => [account.accountId, account]));
   const branchNames = new Map(input.branches.map((branch) => [branch.id, branch.name]));
 
-  const floatCodes = new Set(input.floatAccountCodes);
+  const floatKinds = new Map(input.floatAccounts.map((float) => [float.code, float.kind]));
   const positions = new Map<string, CashPosition>();
   for (const account of input.balances) {
-    const kind =
-      CASH_POSITIONS[account.code] ??
-      (floatCodes.has(account.code) ? "electronic_float" : undefined);
+    const kind = CASH_POSITIONS[account.code] ?? floatKinds.get(account.code);
     if (kind === undefined) continue;
     positions.set(account.accountId, {
       code: account.code,
@@ -184,6 +193,7 @@ export function buildCashSnapshot(input: CashInput): CashSnapshot {
     physical: zero(),
     bank: zero(),
     float: zero(),
+    cashFloat: zero(),
     imprest: zero(),
     total: zero(),
   };
@@ -193,6 +203,8 @@ export function buildCashSnapshot(input: CashInput): CashSnapshot {
     else if (position.kind === "bank") totals.bank = add(totals.bank, position.balance);
     else if (position.kind === "electronic_float")
       totals.float = add(totals.float, position.balance);
+    else if (position.kind === "cash_float")
+      totals.cashFloat = add(totals.cashFloat, position.balance);
     else totals.imprest = add(totals.imprest, position.balance);
   }
 
@@ -209,22 +221,26 @@ export function buildCashSnapshot(input: CashInput): CashSnapshot {
   return { hasData, positions: sortedPositions, totals, branches: sortedBranches, recent };
 }
 
-/** Float accounts for every network, UGX and any foreign-currency floats. */
-export async function loadFloatAccountCodes(): Promise<{ codes: string[]; failed: boolean }> {
-  const [networks, currencyFloats] = await Promise.all([
+/** Every network float: mobile money and cash, in USD, UGX and francs. */
+export async function loadFloatAccounts(): Promise<{
+  floatAccounts: FloatAccountRef[];
+  failed: boolean;
+}> {
+  const [networks, floats] = await Promise.all([
     supabase.from("momo_networks").select("float_account_code"),
-    supabase.from("momo_currency_floats").select("float_account_code"),
+    supabase.from("momo_network_floats").select("float_account_code, float_type"),
   ]);
   const failed = Boolean(networks.error);
-  const codes = resolveFloatAccountCodes(
+  const floatAccounts = resolveFloatAccounts(
     [
-      ...(networks.data ?? []),
-      // A deployment without the currency-float migration reads only the UGX floats.
-      ...(currencyFloats.error ? [] : (currencyFloats.data ?? [])),
+      ...(floats.error ? [] : (floats.data ?? [])),
+      // A deployment without the float table, or a network not yet backfilled,
+      // reads only each network's UGX wallet.
+      ...(floats.error || (floats.data ?? []).length === 0 ? (networks.data ?? []) : []),
     ],
     failed,
   );
-  return { codes, failed };
+  return { floatAccounts, failed };
 }
 
 export async function getCashSnapshot(): Promise<CashSnapshot> {
@@ -232,7 +248,7 @@ export async function getCashSnapshot(): Promise<CashSnapshot> {
     listAccountBalances(),
     listRecentEntries(100),
     supabase.from("branches").select("id, name").order("name"),
-    loadFloatAccountCodes(),
+    loadFloatAccounts(),
   ]);
   if (branchResult.error) throw new Error(branchResult.error.message);
 
@@ -240,7 +256,7 @@ export async function getCashSnapshot(): Promise<CashSnapshot> {
     balances,
     entries,
     branches: branchResult.data ?? [],
-    floatAccountCodes: floats.codes,
+    floatAccounts: floats.floatAccounts,
   });
 }
 

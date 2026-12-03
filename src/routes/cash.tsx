@@ -9,7 +9,7 @@ import { t } from "@/domain/i18n";
 import { AccessDenied, DataTable, PageHeader, SectionCard, StatCard } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BASE_CURRENCY } from "@/domain/currency";
+import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies } from "@/domain/currency";
 import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import { formatMoney, type Money } from "@/domain/money";
 import { can } from "@/domain/access";
@@ -20,7 +20,7 @@ import { fxRatesQuery, latestRates, setFxRate } from "@/services/forex.service";
 import { fundMomoFloat } from "@/services/momoFloat.service";
 import {
   fxCurrenciesQuery,
-  momoCurrencyFloatsQuery,
+  momoNetworkFloatsQuery,
   momoNetworksQuery,
 } from "@/services/referenceData.service";
 import { branchesQuery } from "@/services/staff.service";
@@ -59,7 +59,7 @@ function Cash() {
   const fxRates = useQuery({ ...fxRatesQuery, enabled: canAllocate });
   const canPublishRates = Boolean(viewer && can(viewer.roles, "currencies.manage"));
   const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canAllocate || canPublishRates });
-  const currencyFloats = useQuery({ ...momoCurrencyFloatsQuery, enabled: canAllocate });
+  const networkFloats = useQuery({ ...momoNetworkFloatsQuery, enabled: canAllocate });
   const balances = useQuery({ ...accountBalancesQuery, enabled: canAllocate });
   const queryClient = useQueryClient();
   const [fundForm, setFundForm] = useState(false);
@@ -75,51 +75,66 @@ function Cash() {
     [networks.data],
   );
   const branchOptions = useMemo(
-    () => (branches.data ?? []).map((branch) => ({
-      id: branch.id,
-      code: branch.code,
-      name: branch.name,
-    })),
+    () =>
+      (branches.data ?? []).map((branch) => ({
+        id: branch.id,
+        code: branch.code,
+        name: branch.name,
+      })),
     [branches.data],
   );
-  const currencyOptions = useMemo(
-    () => [
-      { code: BASE_CURRENCY, name: "Ugandan Shilling" },
-      ...activeCurrencies(fxCurrencies.data ?? []).map((currency) => ({
-        code: currency.code,
-        name: currency.name,
-      })),
-    ],
-    [fxCurrencies.data],
-  );
+  // USD is the principal float currency, so it leads the list.
+  const currencyOptions = useMemo(() => {
+    const names = new Map<string, string>([
+      [PRINCIPAL_CURRENCY, "US Dollar"],
+      [BASE_CURRENCY, "Ugandan Shilling"],
+      ...activeCurrencies(fxCurrencies.data ?? []).map(
+        (currency) => [currency.code, currency.name] as const,
+      ),
+    ]);
+    return [...names.entries()]
+      .sort(([a], [b]) => compareCurrencies(a, b))
+      .map(([code, name]) => ({ code, name }));
+  }, [fxCurrencies.data]);
   const buyRateByCurrency = useMemo(() => {
     const rates = new Map<string, string>();
     for (const rate of latestRates(fxRates.data ?? [])) rates.set(rate.currency, rate.buyRate);
     return rates;
   }, [fxRates.data]);
-  // Float balances keyed by network and currency. The ledger is in UGX, so a
-  // foreign float is shown back in its own currency at today's buy rate.
+  // Float balances keyed by network, float type and currency. The ledger is in
+  // UGX, so a foreign float is shown back in its own currency at today's rate.
   const floatBalances = useMemo(() => {
     const balancesByCode = new Map(
       (balances.data ?? []).map((account) => [account.code, account.balance]),
     );
     const byPair = new Map<string, Money>();
-    const add = (network: string, accountCode: string, currency: string) => {
+    const add = (
+      network: string,
+      accountCode: string,
+      floatType: "mobile_money" | "cash",
+      currency: string,
+    ) => {
       const ledger = balancesByCode.get(accountCode);
       if (!ledger) return;
       const rate = buyRateByCurrency.get(currency);
       const shown =
-        currency === BASE_CURRENCY || !rate ? ledger : (foreignValueOfUgx(ledger, rate, currency) ?? ledger);
-      byPair.set(`${network}:${currency}`, shown);
+        currency === BASE_CURRENCY || !rate
+          ? ledger
+          : (foreignValueOfUgx(ledger, rate, currency) ?? ledger);
+      byPair.set(`${network}:${floatType}:${currency}`, shown);
     };
-    for (const network of networks.data ?? []) {
-      add(network.code, network.floatAccountCode, BASE_CURRENCY);
-    }
-    for (const float of currencyFloats.data ?? []) {
-      add(float.network, float.floatAccountCode, float.currency);
+    const floats = networkFloats.data ?? [];
+    if (floats.length > 0) {
+      for (const float of floats) {
+        add(float.network, float.floatAccountCode, float.floatType, float.currency);
+      }
+    } else {
+      for (const network of networks.data ?? []) {
+        add(network.code, network.floatAccountCode, "mobile_money", BASE_CURRENCY);
+      }
     }
     return byPair;
-  }, [balances.data, networks.data, currencyFloats.data, buyRateByCurrency]);
+  }, [balances.data, networks.data, networkFloats.data, buyRateByCurrency]);
 
   const fundFloat = useMutation({
     mutationFn: (values: FundFloatValues) =>
@@ -200,7 +215,7 @@ function Cash() {
 
       {!loading && snap && (
         <>
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <StatCard
               label="Physical cash"
               value={formatMoney(snap.totals.physical)}
@@ -208,9 +223,14 @@ function Cash() {
             />
             <StatCard label="Bank" value={formatMoney(snap.totals.bank)} hint="Bank account" />
             <StatCard
-              label="MoMo float"
+              label="Mobile money float"
               value={formatMoney(snap.totals.float)}
-              hint="Every mobile money wallet"
+              hint="Money in every mobile money network"
+            />
+            <StatCard
+              label="Cash float"
+              value={formatMoney(snap.totals.cashFloat)}
+              hint="Cash held against a network"
             />
             <StatCard
               label="Staff advances"
@@ -274,7 +294,9 @@ function Cash() {
           branches={branchOptions}
           open
           saving={fundFloat.isPending}
-          balance={(network, currency) => floatBalances.get(`${network}:${currency}`) ?? null}
+          balance={(network, floatType, currency) =>
+            floatBalances.get(`${network}:${floatType}:${currency}`) ?? null
+          }
           hasRate={(currency) => buyRateByCurrency.has(currency)}
           onPublishRate={
             canPublishRates
@@ -291,7 +313,9 @@ function Cash() {
 
       {fundForm && canPublishRates && rateOpen && (
         <PublishRateDialog
-          currencies={activeCurrencies(fxCurrencies.data ?? []).filter((c) => c.code !== BASE_CURRENCY)}
+          currencies={activeCurrencies(fxCurrencies.data ?? []).filter(
+            (c) => c.code !== BASE_CURRENCY,
+          )}
           defaultCurrency={rateCurrency}
           open={rateOpen}
           saving={publishRate.isPending}

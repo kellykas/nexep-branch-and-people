@@ -15,10 +15,7 @@ import {
   type MomoReceiptData,
 } from "@/components/mobile-money/MomoReceiptDialog";
 import { MomoNetworkDialog } from "@/components/mobile-money/MomoNetworkDialog";
-import {
-  FundFloatDialog,
-  type FundFloatValues,
-} from "@/components/mobile-money/FundFloatDialog";
+import { FundFloatDialog, type FundFloatValues } from "@/components/mobile-money/FundFloatDialog";
 import { StaffFloatDialog } from "@/components/mobile-money/StaffFloatDialog";
 import { PublishRateDialog } from "@/components/forex/PublishRateDialog";
 import { ReverseMomoDialog } from "@/components/mobile-money/ReverseMomoDialog";
@@ -33,7 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney, money, type Money } from "@/domain/money";
-import { BASE_CURRENCY } from "@/domain/currency";
+import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies } from "@/domain/currency";
 import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import {
   MOMO_TYPE_LABELS,
@@ -68,19 +65,18 @@ import {
 } from "@/services/momo.service";
 import {
   deleteMomoNetwork,
-  floatAccountsQuery,
   momoNetworksQuery,
   saveMomoNetwork,
 } from "@/services/referenceData.service";
 import { fxRatesQuery, latestRates, setFxRate } from "@/services/forex.service";
-import { fxCurrenciesQuery, momoCurrencyFloatsQuery } from "@/services/referenceData.service";
+import { fxCurrenciesQuery, momoNetworkFloatsQuery } from "@/services/referenceData.service";
 import { accountBalancesQuery } from "@/services/ledger.service";
 import {
   allocateStaffFloat,
   fundMomoFloat,
   staffFloatPositionsQuery,
 } from "@/services/momoFloat.service";
-import { usedFloat } from "@/domain/momoFloat";
+import { networkFloatTypeLabel, usedFloat, type NetworkFloatType } from "@/domain/momoFloat";
 import { branchesQuery, staffQuery } from "@/services/staff.service";
 import { customersQuery } from "@/services/customers.service";
 import { settingsQuery } from "@/services/settings.service";
@@ -127,6 +123,7 @@ function foreignAmountsFor(row: MomoRecord) {
 /** One wallet float's balance, in its own currency and in the UGX ledger. */
 interface FloatBalanceRow {
   accountCode: string;
+  floatType: NetworkFloatType;
   currency: string;
   /** The balance in the float's own currency. */
   amount: Money;
@@ -175,14 +172,13 @@ function MobileMoney() {
   const canAllocate = Boolean(viewer && can(viewer.roles, "floats.allocate"));
   const transactions = useQuery({ ...momoQuery(100), enabled: allowed });
   const networks = useQuery({ ...momoNetworksQuery, enabled: allowed });
-  const floatAccounts = useQuery({ ...floatAccountsQuery, enabled: canManageNetworks });
   const branches = useQuery({ ...branchesQuery, enabled: allowed });
   const customers = useQuery({ ...customersQuery, enabled: allowed });
   const settings = useQuery({ ...settingsQuery, enabled: allowed });
   const fxRates = useQuery({ ...fxRatesQuery, enabled: allowed });
   const canPublishRates = Boolean(viewer && can(viewer.roles, "currencies.manage"));
   const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: allowed || canPublishRates });
-  const currencyFloats = useQuery({ ...momoCurrencyFloatsQuery, enabled: canManageNetworks });
+  const networkFloats = useQuery({ ...momoNetworkFloatsQuery, enabled: canManageNetworks });
   const balances = useQuery({ ...accountBalancesQuery, enabled: canManageNetworks });
   // Everyone sees their own float; an administrator sees every employee's.
   const floatPositions = useQuery({ ...staffFloatPositionsQuery, enabled: allowed });
@@ -239,16 +235,20 @@ function MobileMoney() {
     () => new Map(staffOptions.map((member) => [member.id, member.name])),
     [staffOptions],
   );
-  const floatCurrencies = useMemo(
-    () => [
-      { code: BASE_CURRENCY, name: "Ugandan Shilling" },
-      ...activeCurrencies(fxCurrencies.data ?? []).map((currency) => ({
-        code: currency.code,
-        name: currency.name,
-      })),
-    ],
-    [fxCurrencies.data],
-  );
+  // USD is the principal float currency, so it is listed before UGX and the
+  // frank even though the ledger itself is kept in UGX.
+  const floatCurrencies = useMemo(() => {
+    const names = new Map<string, string>([
+      [PRINCIPAL_CURRENCY, "US Dollar"],
+      [BASE_CURRENCY, "Ugandan Shilling"],
+      ...activeCurrencies(fxCurrencies.data ?? []).map(
+        (currency) => [currency.code, currency.name] as const,
+      ),
+    ]);
+    return [...names.entries()]
+      .sort(([a], [b]) => compareCurrencies(a, b))
+      .map(([code, name]) => ({ code, name }));
+  }, [fxCurrencies.data]);
   const myFloats = useMemo(
     () => (floatPositions.data ?? []).filter((position) => position.userId === viewer?.userId),
     [floatPositions.data, viewer?.userId],
@@ -307,18 +307,7 @@ function MobileMoney() {
         buyRate: rate.buyRate,
       }));
   }, [fxRates.data, fxCurrencies.data]);
-  const accountNames = useMemo(
-    () =>
-      new Map(
-        (floatAccounts.data ?? []).map((account) => [
-          account.code,
-          `${account.code} · ${account.name}`,
-        ]),
-      ),
-    [floatAccounts.data],
-  );
-
-  // A network holds one float per currency. The ledger values every float in
+  // A network holds a mobile money float and a cash float in each currency. The ledger values every float in
   // UGX, so a foreign float is shown back in its own currency at today's buy
   // rate, with the UGX ledger value kept beside it.
   const buyRateByCurrency = useMemo(() => {
@@ -332,7 +321,12 @@ function MobileMoney() {
       (balances.data ?? []).map((account) => [account.code, account.balance]),
     );
     const byNetwork = new Map<string, FloatBalanceRow[]>();
-    const add = (network: string, accountCode: string, currency: string) => {
+    const add = (
+      network: string,
+      accountCode: string,
+      floatType: NetworkFloatType,
+      currency: string,
+    ) => {
       const ledger = balancesByCode.get(accountCode);
       if (!ledger) return;
       const rate = buyRateByCurrency.get(currency);
@@ -341,28 +335,32 @@ function MobileMoney() {
       const rows = byNetwork.get(network) ?? [];
       rows.push({
         accountCode,
+        floatType,
         currency,
         amount: foreign ?? ledger,
         ledger: foreign ? ledger : null,
       });
       byNetwork.set(network, rows);
     };
-    for (const network of networks.data ?? []) {
-      add(network.code, network.floatAccountCode, BASE_CURRENCY);
+    const floats = networkFloats.data ?? [];
+    if (floats.length > 0) {
+      for (const float of floats) {
+        add(float.network, float.floatAccountCode, float.floatType, float.currency);
+      }
+    } else {
+      // Before the float table exists, a network only has its UGX wallet.
+      for (const network of networks.data ?? []) {
+        add(network.code, network.floatAccountCode, "mobile_money", BASE_CURRENCY);
+      }
     }
-    for (const float of currencyFloats.data ?? []) {
-      add(float.network, float.floatAccountCode, float.currency);
-    }
-    // UGX first, then the foreign wallets in code order.
     for (const rows of byNetwork.values()) {
       rows.sort((a, b) => {
-        if (a.currency === BASE_CURRENCY) return -1;
-        if (b.currency === BASE_CURRENCY) return 1;
-        return a.currency.localeCompare(b.currency);
+        const type = a.floatType === b.floatType ? 0 : a.floatType === "mobile_money" ? -1 : 1;
+        return type || compareCurrencies(a.currency, b.currency);
       });
     }
     return byNetwork;
-  }, [balances.data, networks.data, currencyFloats.data, buyRateByCurrency]);
+  }, [balances.data, networks.data, networkFloats.data, buyRateByCurrency]);
 
   const saveMomo = useMutation({
     mutationFn: (values: MomoFormValues) =>
@@ -393,7 +391,9 @@ function MobileMoney() {
   const holdWithdrawal = useMutation({
     mutationFn: (values: CreatePendingMomoInput) => createPendingMomoWithdrawal(values),
     onSuccess: () => {
-      toast.success("Withdrawal held. Confirm the collection when the customer comes to collect it.");
+      toast.success(
+        "Withdrawal held. Confirm the collection when the customer comes to collect it.",
+      );
       void queryClient.invalidateQueries({ queryKey: ["momo-pending-withdrawals"] });
       setHoldForm(false);
     },
@@ -672,11 +672,7 @@ function MobileMoney() {
                       </Button>
                     )}
                     {allowed && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setCancelling(row)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => setCancelling(row)}>
                         Cancel
                       </Button>
                     )}
@@ -1052,11 +1048,6 @@ function MobileMoney() {
                     ),
                   },
                   {
-                    header: "Float account",
-                    cell: (network) =>
-                      accountNames.get(network.floatAccountCode) ?? network.floatAccountCode,
-                  },
-                  {
                     header: "Float balances",
                     cell: (network) => {
                       const rows = floatBalances.get(network.code) ?? [];
@@ -1068,22 +1059,31 @@ function MobileMoney() {
                       if (rows.length === 0) {
                         return (
                           <span className="text-xs text-muted-foreground">
-                            {balances.isPending || currencyFloats.isPending ? "Loading…" : "—"}
+                            {balances.isPending || networkFloats.isPending ? "Loading…" : "—"}
                           </span>
                         );
                       }
                       return (
                         <div className="space-y-0.5">
                           {rows.map((row) => (
-                            <div key={row.accountCode} className="tabular text-sm">
-                              <span className="font-medium">{formatMoney(row.amount)}</span>
+                            <div
+                              key={`${row.floatType}-${row.accountCode}`}
+                              className="flex items-baseline gap-2 text-sm"
+                            >
+                              <span
+                                className="w-24 shrink-0 text-xs text-muted-foreground"
+                                title={networkFloatTypeLabel(row.floatType)}
+                              >
+                                {row.floatType === "cash" ? "Cash" : "Mobile money"}
+                              </span>
+                              <span className="tabular font-medium">{formatMoney(row.amount)}</span>
                               {row.ledger && (
-                                <span className="ml-2 text-xs text-muted-foreground">
+                                <span className="text-xs text-muted-foreground">
                                   {formatMoney(row.ledger)}
                                 </span>
                               )}
                               <span
-                                className="ml-2 text-xs text-muted-foreground"
+                                className="text-xs text-muted-foreground"
                                 title={`Account ${row.accountCode}`}
                               >
                                 {row.accountCode}
@@ -1176,9 +1176,7 @@ function MobileMoney() {
           onOpenChange={(open) => {
             if (!open) setCancelling(null);
           }}
-          onConfirm={(reason) =>
-            cancelWithdrawal.mutate({ pendingId: cancelling.id, reason })
-          }
+          onConfirm={(reason) => cancelWithdrawal.mutate({ pendingId: cancelling.id, reason })}
         />
       )}
 
@@ -1245,7 +1243,6 @@ function MobileMoney() {
       {networkForm && (
         <MomoNetworkDialog
           network={networkForm.network}
-          floatAccounts={floatAccounts.data ?? []}
           open
           saving={saveNetwork.isPending}
           onOpenChange={(next) => {
@@ -1263,8 +1260,11 @@ function MobileMoney() {
           branches={branchOptions}
           open
           saving={fundFloat.isPending}
-          balance={(network, currency) =>
-            floatBalances.get(network)?.find((row) => row.currency === currency)?.amount ?? null
+          balance={(network, floatType, currency) =>
+            floatBalances
+              .get(network)
+              ?.find((row) => row.floatType === floatType && row.currency === currency)?.amount ??
+            null
           }
           hasRate={(currency) => buyRateByCurrency.has(currency)}
           onPublishRate={
@@ -1282,7 +1282,9 @@ function MobileMoney() {
 
       {fundForm && canPublishRates && rateOpen && (
         <PublishRateDialog
-          currencies={activeCurrencies(fxCurrencies.data ?? []).filter((c) => c.code !== BASE_CURRENCY)}
+          currencies={activeCurrencies(fxCurrencies.data ?? []).filter(
+            (c) => c.code !== BASE_CURRENCY,
+          )}
           defaultCurrency={rateCurrency}
           open={rateOpen}
           saving={publishRate.isPending}

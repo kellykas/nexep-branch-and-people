@@ -389,4 +389,37 @@ describe("reference data", () => {
     );
     expect(beta.map((row) => row.code)).toEqual(["airtel", "mtn"]);
   });
+
+  it("gives a second network with the same display name its own six floats", async () => {
+    const alphaAdmin = db.asUser(USERS.alphaAdmin);
+    const code = "mtn_second";
+
+    // momo_networks has no unique display name, so a second network may well be
+    // called "MTN Mobile Money". It must still get its own float accounts.
+    await rpc(alphaAdmin, "public.save_momo_network($1,$2,$3,$4,$5)", [
+      code,
+      "MTN Mobile Money",
+      null,
+      true,
+      100,
+    ]);
+    try {
+      const floats = await db.ownerQuery<{ network: string; n: number; accounts: number }>(
+        `select network,
+                count(*)::int as n,
+                count(distinct float_account_code)::int as accounts
+           from public.momo_network_floats
+          where company_id = $1 and network in ('mtn', $2)
+          group by network
+          order by network`,
+        [ALPHA, code],
+      );
+      expect(floats).toEqual([
+        { network: "mtn", n: 6, accounts: 6 },
+        { network: code, n: 6, accounts: 6 },
+      ]);
+    } finally {
+      await rpc(alphaAdmin, "public.delete_momo_network($1)", [code]);
+    }
+  });
 });

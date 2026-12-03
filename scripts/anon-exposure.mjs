@@ -75,7 +75,7 @@ const AUTHENTICATED_READ_TABLES = [
   "incomes",
   "journal_entries",
   "journal_lines",
-  "momo_currency_floats",
+  "momo_network_floats",
   "momo_networks",
   "momo_pending_withdrawals",
   "momo_reversals",
@@ -104,7 +104,8 @@ const INTENTIONAL_ANON_FUNCTIONS = new Set([
 const INTENTIONAL_PUBLIC_BUCKETS = new Set(["branding"]);
 
 /** Names that suggest a routine writes; never invoked by this check. */
-const MUTATING_NAME = /^(claim|create|save|set|post|record|reverse|amend|delete|purge|provision|reset|submit|add|update|seed|approve|reject|assign|remove|link|generate|finali[sz]e|store|upload)_/i;
+const MUTATING_NAME =
+  /^(claim|create|save|set|post|record|reverse|amend|delete|purge|provision|reset|submit|add|update|seed|approve|reject|assign|remove|link|generate|finali[sz]e|store|upload)_/i;
 
 /** A 401/403/404 is a refusal; anything else means the request was served. */
 const REFUSALS = new Set([401, 403, 404]);
@@ -271,7 +272,8 @@ async function checkTables(url, key, tables) {
 async function checkFunctions(url, key, functions, grants) {
   for (const fn of functions.values()) {
     const intentional = INTENTIONAL_ANON_FUNCTIONS.has(fn.name);
-    const probeable = fn.args === "" && !MUTATING_NAME.test(fn.name) && fn.name !== "create_staff_profile";
+    const probeable =
+      fn.args === "" && !MUTATING_NAME.test(fn.name) && fn.name !== "create_staff_profile";
 
     if (!probeable) {
       const access = anonAccess(fn.name, grants);
@@ -336,9 +338,15 @@ async function checkStorage(url, key, buckets) {
     const looksMissing = /NoSuchBucket/i.test(object.body);
 
     if (looksPublic && !isPublic) {
-      fail(`bucket ${bucket}`, "object endpoint serves it publicly but the migration marks it private");
+      fail(
+        `bucket ${bucket}`,
+        "object endpoint serves it publicly but the migration marks it private",
+      );
     } else if (isPublic && !looksPublic && !looksMissing) {
-      warn(`bucket ${bucket}`, `public probe answered HTTP ${object.status}: ${object.body.slice(0, 120)}`);
+      warn(
+        `bucket ${bucket}`,
+        `public probe answered HTTP ${object.status}: ${object.body.slice(0, 120)}`,
+      );
     }
 
     // Listing is what leaks names. An unauthorised list answers 200 with [].
@@ -371,7 +379,8 @@ async function checkStorage(url, key, buckets) {
   }
 
   for (const bucket of INTENTIONAL_PUBLIC_BUCKETS) {
-    if (!buckets.has(bucket)) warn(`bucket ${bucket}`, "listed as public but not created in the migrations");
+    if (!buckets.has(bucket))
+      warn(`bucket ${bucket}`, "listed as public but not created in the migrations");
   }
 }
 
@@ -460,7 +469,11 @@ async function checkSignedIn(url, key, env) {
         body: JSON.stringify({ display_name: row.display_name ?? "" }),
       });
       if (write.status === 200 || write.status === 204) pass("update profiles (trigger path)");
-      else fail("update profiles (trigger path)", `expected 204, got HTTP ${write.status}: ${write.body.slice(0, 120)}`);
+      else
+        fail(
+          "update profiles (trigger path)",
+          `expected 204, got HTTP ${write.status}: ${write.body.slice(0, 120)}`,
+        );
     }
   } else {
     fail("read profiles", `expected 200, got HTTP ${profile.status}`);
@@ -512,7 +525,10 @@ async function main() {
     );
     process.exit(2);
   }
-  if (/service_role|sb_secret_/.test(key) || (env.SUPABASE_SERVICE_ROLE_KEY && key === env.SUPABASE_SERVICE_ROLE_KEY)) {
+  if (
+    /service_role|sb_secret_/.test(key) ||
+    (env.SUPABASE_SERVICE_ROLE_KEY && key === env.SUPABASE_SERVICE_ROLE_KEY)
+  ) {
     console.error("This check must run with the publishable key, never a service-role key.");
     process.exit(2);
   }

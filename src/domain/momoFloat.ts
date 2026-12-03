@@ -13,6 +13,25 @@ import { z } from "zod";
 import { getCurrency } from "./currency";
 import { money, type Money } from "./money";
 
+/**
+ * A network holds two floats: the mobile money it keeps in the network and the
+ * cash it holds in hand. Both are kept in USD, UGX and Congolese francs.
+ */
+export type NetworkFloatType = "mobile_money" | "cash";
+
+export const NETWORK_FLOAT_TYPES: readonly {
+  value: NetworkFloatType;
+  label: string;
+  hint: string;
+}[] = [
+  { value: "mobile_money", label: "Mobile money float", hint: "Money in the network" },
+  { value: "cash", label: "Cash float", hint: "Money in hand" },
+];
+
+export function networkFloatTypeLabel(type: NetworkFloatType): string {
+  return NETWORK_FLOAT_TYPES.find((option) => option.value === type)?.label ?? "Float";
+}
+
 export interface StaffFloatPosition {
   userId: string;
   network: string;
