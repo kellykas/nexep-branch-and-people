@@ -367,8 +367,23 @@ describe("reference data", () => {
       "select code from public.fx_currencies where company_id = $1 order by code",
       [BETA],
     );
-    expect(alpha.map((row) => row.code)).toEqual(["GBP", "USD"]);
-    expect(beta.map((row) => row.code)).toEqual(["EUR", "GBP", "USD"]);
+    // CDF is seeded for every company, so it is present whatever the caller adds.
+    expect(alpha.map((row) => row.code)).toEqual(["CDF", "GBP", "USD"]);
+    expect(beta.map((row) => row.code)).toEqual(["CDF", "EUR", "GBP", "USD"]);
+  });
+
+  it("refuses to delete the Congolese franc the floats rely on", async () => {
+    const alphaAdmin = db.asUser(USERS.alphaAdmin);
+
+    await expect(rpc(alphaAdmin, "public.delete_fx_currency($1)", ["CDF"])).rejects.toThrow(
+      /Congolese franc/,
+    );
+
+    const cdf = await db.ownerQuery<{ code: string }>(
+      "select code from public.fx_currencies where company_id = $1 and code = 'CDF'",
+      [ALPHA],
+    );
+    expect(cdf).toEqual([{ code: "CDF" }]);
   });
 
   it("keeps mobile money network changes inside the caller's company", async () => {

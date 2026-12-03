@@ -140,6 +140,33 @@ describe("provision_company", () => {
     expect(requests[0]?.n).toBe(0);
   });
 
+  it("gives a new company the Congolese franc its CDF floats need", async () => {
+    const adminId = await newSignIn("kappa.admin@example.test");
+    const companyId = await db
+      .asService()
+      .scalar<string>("select public.provision_company($1, $2, $3, $4)", [
+        "Kappa Ltd",
+        "kappa-ltd",
+        adminId,
+        "Kappa Admin",
+      ]);
+
+    // CDF floats are created per network, but the Add float picker only offers
+    // currencies from fx_currencies, so the row has to exist without anyone
+    // funding a CDF float first.
+    const cdf = await db.ownerQuery<{ name: string; active: boolean }>(
+      "select name, active from public.fx_currencies where company_id = $1 and code = 'CDF'",
+      [companyId],
+    );
+    expect(cdf).toEqual([{ name: "Congolese Franc", active: true }]);
+
+    const settings = await db.ownerQuery<{ currency_codes: string[] }>(
+      "select currency_codes from public.company_settings where company_id = $1",
+      [companyId],
+    );
+    expect(settings[0]!.currency_codes).toContain("CDF");
+  });
+
   it("never copies another company's rows into the new tenant", async () => {
     const rows = await db.ownerQuery<{ company_id: string }>(
       `select distinct company_id from public.customers
