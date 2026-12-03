@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "security:anon": "node scripts/anon-exposure.mjs",
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.ts"
   },
