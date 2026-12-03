@@ -283,6 +283,19 @@ export const createCompanyFn = createServerFn({ method: "POST" })
       throw new Error(friendlyError(error.message));
     }
 
+    // A new company gets its subscription row straight away, on the table's own
+    // defaults (standard, active), so the Subscriptions tab and the company's own
+    // plan view are never empty. The platform owner can change it afterwards.
+    const { error: subscriptionError } = await subscriptionsTable(supabaseAdmin).upsert(
+      { company_id: String(companyId) },
+      { onConflict: "company_id" },
+    );
+    if (subscriptionError) {
+      throw new Error(
+        `${data.name} was created, but its subscription row could not be created (${subscriptionError.message}). Set its plan in the Subscriptions tab.`,
+      );
+    }
+
     await writePlatformAudit(supabaseAdmin, caller.userId, "company.create", String(companyId), {
       name: data.name,
       slug: data.slug,
