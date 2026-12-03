@@ -45,6 +45,10 @@ import {
 import { useSession } from "@/hooks/use-session";
 import { resetCompanyData } from "@/services/admin.service";
 import { uploadLogo } from "@/services/branding.service";
+import { PublishRateDialog } from "@/components/forex/PublishRateDialog";
+import type { FxRateInput } from "@/domain/forex";
+import { fxCurrenciesQuery } from "@/services/referenceData.service";
+import { setFxRate } from "@/services/forex.service";
 import { settingsQuery, updateSettings } from "@/services/settings.service";
 import { branchesQuery, updateBranch, type BranchRecord } from "@/services/staff.service";
 import { cn } from "@/lib/utils";
@@ -74,7 +78,9 @@ function Settings() {
   const superAdmin = Boolean(viewer && isSuperAdmin(viewer.roles));
   const settings = useQuery({ ...settingsQuery, enabled: canRead });
   const branches = useQuery({ ...branchesQuery, enabled: canRead });
+  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canRead });
   const queryClient = useQueryClient();
+  const [rateOpen, setRateOpen] = useState(false);
 
   const [form, setForm] = useState<CompanySettingsForm | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +101,18 @@ function Settings() {
       // The shell, the sign-in screen and the tab title read branding separately.
       void queryClient.invalidateQueries({ queryKey: ["branding"] });
       setError(null);
+    },
+    onError: (mutationError: Error) => toast.error(mutationError.message),
+  });
+
+  const publishRate = useMutation({
+    mutationFn: (values: FxRateInput) => setFxRate(values),
+    onSuccess: () => {
+      toast.success(t("Rate published."));
+      setRateOpen(false);
+      // Mobile money floats and the trade screens price foreign amounts from the rates.
+      void queryClient.invalidateQueries({ queryKey: ["forex"] });
+      void queryClient.invalidateQueries({ queryKey: ["reference"] });
     },
     onError: (mutationError: Error) => toast.error(mutationError.message),
   });
@@ -547,7 +565,21 @@ function Settings() {
           <div className="mt-6">
             <SectionCard
               title="Currencies"
-              action={<Badge variant="outline">Base: {BASE_CURRENCY}</Badge>}
+              action={
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline">Base: {BASE_CURRENCY}</Badge>
+                  {editable && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setRateOpen(true)}
+                      disabled={(fxCurrencies.data ?? []).filter((c) => c.active).length === 0}
+                    >
+                      {t("Publish rate")}
+                    </Button>
+                  )}
+                </div>
+              }
             >
               <DataTable
                 rows={[...CURRENCY_REGISTRY]}
@@ -665,6 +697,16 @@ function Settings() {
                 </div>
               </SectionCard>
             </div>
+          )}
+
+          {editable && (
+            <PublishRateDialog
+              currencies={(fxCurrencies.data ?? []).filter((c) => c.active && c.code !== BASE_CURRENCY)}
+              open={rateOpen}
+              saving={publishRate.isPending}
+              onOpenChange={setRateOpen}
+              onSave={(values) => publishRate.mutate(values)}
+            />
           )}
 
           <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
