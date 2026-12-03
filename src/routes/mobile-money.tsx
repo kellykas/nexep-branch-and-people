@@ -15,6 +15,10 @@ import {
   type MomoReceiptData,
 } from "@/components/mobile-money/MomoReceiptDialog";
 import { MomoNetworkDialog } from "@/components/mobile-money/MomoNetworkDialog";
+import {
+  FundFloatDialog,
+  type FundFloatValues,
+} from "@/components/mobile-money/FundFloatDialog";
 import { StaffFloatDialog } from "@/components/mobile-money/StaffFloatDialog";
 import { ReverseMomoDialog } from "@/components/mobile-money/ReverseMomoDialog";
 import {
@@ -70,7 +74,11 @@ import {
 import { fxRatesQuery, latestRates } from "@/services/forex.service";
 import { fxCurrenciesQuery, momoCurrencyFloatsQuery } from "@/services/referenceData.service";
 import { accountBalancesQuery } from "@/services/ledger.service";
-import { allocateStaffFloat, staffFloatPositionsQuery } from "@/services/momoFloat.service";
+import {
+  allocateStaffFloat,
+  fundMomoFloat,
+  staffFloatPositionsQuery,
+} from "@/services/momoFloat.service";
 import { usedFloat } from "@/domain/momoFloat";
 import { branchesQuery, staffQuery } from "@/services/staff.service";
 import { customersQuery } from "@/services/customers.service";
@@ -186,6 +194,7 @@ function MobileMoney() {
   const [reversing, setReversing] = useState<MomoRecord | null>(null);
   const [correcting, setCorrecting] = useState<MomoRecord | null>(null);
   const [floatForm, setFloatForm] = useState(false);
+  const [fundForm, setFundForm] = useState(false);
   const [networkForm, setNetworkForm] = useState<{ network: MomoNetworkRecord | null } | null>(
     null,
   );
@@ -423,6 +432,18 @@ function MobileMoney() {
       setFloatForm(false);
     },
     // The service already turns database errors into readable sentences.
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const fundFloat = useMutation({
+    mutationFn: (values: FundFloatValues) =>
+      fundMomoFloat({ ...values, idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => {
+      toast.success("Float added and posted to the ledger.");
+      void queryClient.invalidateQueries({ queryKey: ["momo"] });
+      void queryClient.invalidateQueries({ queryKey: ["ledger"] });
+      setFundForm(false);
+    },
     onError: (error: Error) => toast.error(error.message),
   });
 
@@ -952,13 +973,20 @@ function MobileMoney() {
             title="Mobile money networks"
             action={
               networks.isError ? undefined : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setNetworkForm({ network: null })}
-                >
-                  Add network
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canAllocate && (
+                    <Button variant="outline" size="sm" onClick={() => setFundForm(true)}>
+                      Add float
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setNetworkForm({ network: null })}
+                  >
+                    Add network
+                  </Button>
+                </div>
               )
             }
           >
@@ -1209,6 +1237,21 @@ function MobileMoney() {
             if (!next) setNetworkForm(null);
           }}
           onSave={(values) => saveNetwork.mutate(values)}
+        />
+      )}
+
+      {fundForm && (
+        <FundFloatDialog
+          networks={networkOptions}
+          currencies={floatCurrencies}
+          branches={branchOptions}
+          open
+          saving={fundFloat.isPending}
+          balance={(network, currency) =>
+            floatBalances.get(network)?.find((row) => row.currency === currency)?.amount ?? null
+          }
+          onOpenChange={setFundForm}
+          onSave={(values) => fundFloat.mutate(values)}
         />
       )}
 

@@ -3,7 +3,14 @@
  * only supplies display defaults. Exchange rates are NEVER defined here.
  */
 
-export type CurrencyCode = "UGX" | "USD" | "EUR" | "GBP" | "KES" | (string & {});
+export type CurrencyCode =
+  | "UGX"
+  | "USD"
+  | "EUR"
+  | "GBP"
+  | "KES"
+  | "CDF"
+  | (string & {});
 
 export interface CurrencyInfo {
   code: CurrencyCode;
@@ -17,6 +24,7 @@ export const CURRENCY_REGISTRY: readonly CurrencyInfo[] = [
   { code: "EUR", name: "Euro", decimals: 2 },
   { code: "GBP", name: "Pound Sterling", decimals: 2 },
   { code: "KES", name: "Kenyan Shilling", decimals: 2 },
+  { code: "CDF", name: "Congolese Franc", decimals: 2 },
 ];
 
 const BY_CODE = new Map<string, CurrencyInfo>(CURRENCY_REGISTRY.map((c) => [c.code, c]));

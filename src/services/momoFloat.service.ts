@@ -54,6 +54,48 @@ export interface AllocateStaffFloatInput {
   note: string;
 }
 
+export interface FundMomoFloatInput {
+  network: string;
+  currency: string;
+  /** Positive decimal in `currency`. */
+  amount: string;
+  source: "cash" | "bank";
+  branchId: string;
+  note: string;
+  idempotencyKey: string;
+}
+
+/**
+ * Puts money into a network's float for one currency. The database posts the
+ * journal entry (float debited, cash or bank credited), so every later
+ * transaction in that currency resolves the same balance.
+ */
+/**
+ * The generated Database types predate this migration, so the RPC is reached
+ * through one narrow signature instead of editing generated code by hand.
+ */
+interface UntypedRpcClient {
+  rpc: (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: { message: string } | null }>;
+}
+
+export async function fundMomoFloat(input: FundMomoFloatInput): Promise<string> {
+  const client = supabase as unknown as UntypedRpcClient;
+  const { data, error } = await client.rpc("fund_momo_float", {
+    _network: input.network,
+    _currency: input.currency,
+    _amount: toDecimalString(parseAmount(input.amount, input.currency)),
+    _source: input.source,
+    _branch_id: input.branchId,
+    _note: input.note,
+    _idempotency_key: input.idempotencyKey,
+  });
+  if (error) throw new Error(staffFloatErrorMessage(error.message));
+  return data as string;
+}
+
 export async function allocateStaffFloat(input: AllocateStaffFloatInput): Promise<string> {
   const { data, error } = await supabase.rpc("allocate_momo_staff_float", {
     _user_id: input.userId,
