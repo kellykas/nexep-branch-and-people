@@ -4,18 +4,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { FundFloatDialog, type FundFloatValues } from "@/components/mobile-money/FundFloatDialog";
+import { PublishRateDialog } from "@/components/forex/PublishRateDialog";
 import { t } from "@/domain/i18n";
 import { AccessDenied, DataTable, PageHeader, SectionCard, StatCard } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BASE_CURRENCY } from "@/domain/currency";
-import { foreignValueOfUgx } from "@/domain/forex";
+import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import { formatMoney, type Money } from "@/domain/money";
 import { can } from "@/domain/access";
 import { activeCurrencies, activeNetworks } from "@/domain/referenceData";
 import { useSession } from "@/hooks/use-session";
 import { accountBalancesQuery } from "@/services/ledger.service";
-import { fxRatesQuery, latestRates } from "@/services/forex.service";
+import { fxRatesQuery, latestRates, setFxRate } from "@/services/forex.service";
 import { fundMomoFloat } from "@/services/momoFloat.service";
 import {
   fxCurrenciesQuery,
@@ -56,11 +57,14 @@ function Cash() {
   const networks = useQuery({ ...momoNetworksQuery, enabled: canAllocate });
   const branches = useQuery({ ...branchesQuery, enabled: canAllocate });
   const fxRates = useQuery({ ...fxRatesQuery, enabled: canAllocate });
-  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canAllocate });
+  const canPublishRates = Boolean(viewer && can(viewer.roles, "currencies.manage"));
+  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canAllocate || canPublishRates });
   const currencyFloats = useQuery({ ...momoCurrencyFloatsQuery, enabled: canAllocate });
   const balances = useQuery({ ...accountBalancesQuery, enabled: canAllocate });
   const queryClient = useQueryClient();
   const [fundForm, setFundForm] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [rateCurrency, setRateCurrency] = useState<string | undefined>(undefined);
 
   const networkOptions = useMemo(
     () =>
@@ -126,6 +130,17 @@ function Cash() {
       void queryClient.invalidateQueries({ queryKey: ["momo"] });
       void queryClient.invalidateQueries({ queryKey: ["ledger"] });
       setFundForm(false);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const publishRate = useMutation({
+    mutationFn: (values: FxRateInput) => setFxRate(values),
+    onSuccess: () => {
+      toast.success("Rate published.");
+      setRateOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["forex"] });
+      void queryClient.invalidateQueries({ queryKey: ["reference"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -253,6 +268,7 @@ function Cash() {
 
       {fundForm && (
         <FundFloatDialog
+          hidden={rateOpen}
           networks={networkOptions}
           currencies={currencyOptions}
           branches={branchOptions}
@@ -260,8 +276,27 @@ function Cash() {
           saving={fundFloat.isPending}
           balance={(network, currency) => floatBalances.get(`${network}:${currency}`) ?? null}
           hasRate={(currency) => buyRateByCurrency.has(currency)}
+          onPublishRate={
+            canPublishRates
+              ? (currency) => {
+                  setRateCurrency(currency);
+                  setRateOpen(true);
+                }
+              : undefined
+          }
           onOpenChange={setFundForm}
           onSave={(values) => fundFloat.mutate(values)}
+        />
+      )}
+
+      {fundForm && canPublishRates && rateOpen && (
+        <PublishRateDialog
+          currencies={activeCurrencies(fxCurrencies.data ?? []).filter((c) => c.code !== BASE_CURRENCY)}
+          defaultCurrency={rateCurrency}
+          open={rateOpen}
+          saving={publishRate.isPending}
+          onOpenChange={setRateOpen}
+          onSave={(values) => publishRate.mutate(values)}
         />
       )}
     </AppShell>

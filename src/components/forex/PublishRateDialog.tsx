@@ -46,7 +46,7 @@ export function PublishRateDialog({
   /** Foreign currencies the company trades (UGX is excluded by the caller). */
   currencies: CurrencyOption[];
   /** Pre-selects this currency, for example the one a float is waiting on. */
-  defaultCurrency?: string;
+  defaultCurrency?: string | undefined;
   open: boolean;
   saving: boolean;
   onOpenChange: (open: boolean) => void;

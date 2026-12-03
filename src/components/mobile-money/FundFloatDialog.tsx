@@ -59,9 +59,11 @@ export function FundFloatDialog({
   currencies,
   branches,
   open,
+  hidden = false,
   saving,
   balance,
   hasRate,
+  onPublishRate,
   onOpenChange,
   onSave,
 }: {
@@ -69,11 +71,15 @@ export function FundFloatDialog({
   currencies: CurrencyOption[];
   branches: BranchOption[];
   open: boolean;
+  /** Keeps the dialog mounted (so typed values survive) while another dialog is on top. */
+  hidden?: boolean | undefined;
   saving: boolean;
   /** Current float balance for the chosen network and currency, when known. */
   balance: (network: string, currency: string) => Money | null;
   /** Whether the currency has a published buy rate; UGX needs none. */
   hasRate: (currency: string) => boolean;
+  /** Opens the publish rate dialog for the currency. Omit when the viewer cannot publish rates. */
+  onPublishRate?: ((currency: string) => void) | undefined;
   onOpenChange: (open: boolean) => void;
   onSave: (values: FundFloatValues) => void;
 }) {
@@ -127,7 +133,7 @@ export function FundFloatDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open && !hidden} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
@@ -151,6 +157,16 @@ export function FundFloatDialog({
                 A {currency} float is valued in UGX at the day&apos;s buy rate. Until a {currency}{" "}
                 rate is published this money cannot be posted, so it cannot be added yet.
               </p>
+              {onPublishRate && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="mt-1 h-auto p-0 text-destructive underline"
+                  onClick={() => onPublishRate(currency)}
+                >
+                  Publish {currency} rate
+                </Button>
+              )}
             </div>
           )}
 

@@ -20,6 +20,7 @@ import {
   type FundFloatValues,
 } from "@/components/mobile-money/FundFloatDialog";
 import { StaffFloatDialog } from "@/components/mobile-money/StaffFloatDialog";
+import { PublishRateDialog } from "@/components/forex/PublishRateDialog";
 import { ReverseMomoDialog } from "@/components/mobile-money/ReverseMomoDialog";
 import {
   AccessDenied,
@@ -33,7 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney, money, type Money } from "@/domain/money";
 import { BASE_CURRENCY } from "@/domain/currency";
-import { foreignValueOfUgx } from "@/domain/forex";
+import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import {
   MOMO_TYPE_LABELS,
   momoCashMovement,
@@ -71,7 +72,7 @@ import {
   momoNetworksQuery,
   saveMomoNetwork,
 } from "@/services/referenceData.service";
-import { fxRatesQuery, latestRates } from "@/services/forex.service";
+import { fxRatesQuery, latestRates, setFxRate } from "@/services/forex.service";
 import { fxCurrenciesQuery, momoCurrencyFloatsQuery } from "@/services/referenceData.service";
 import { accountBalancesQuery } from "@/services/ledger.service";
 import {
@@ -179,7 +180,8 @@ function MobileMoney() {
   const customers = useQuery({ ...customersQuery, enabled: allowed });
   const settings = useQuery({ ...settingsQuery, enabled: allowed });
   const fxRates = useQuery({ ...fxRatesQuery, enabled: allowed });
-  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: allowed });
+  const canPublishRates = Boolean(viewer && can(viewer.roles, "currencies.manage"));
+  const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: allowed || canPublishRates });
   const currencyFloats = useQuery({ ...momoCurrencyFloatsQuery, enabled: canManageNetworks });
   const balances = useQuery({ ...accountBalancesQuery, enabled: canManageNetworks });
   // Everyone sees their own float; an administrator sees every employee's.
@@ -195,6 +197,8 @@ function MobileMoney() {
   const [correcting, setCorrecting] = useState<MomoRecord | null>(null);
   const [floatForm, setFloatForm] = useState(false);
   const [fundForm, setFundForm] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [rateCurrency, setRateCurrency] = useState<string | undefined>(undefined);
   const [networkForm, setNetworkForm] = useState<{ network: MomoNetworkRecord | null } | null>(
     null,
   );
@@ -443,6 +447,17 @@ function MobileMoney() {
       void queryClient.invalidateQueries({ queryKey: ["momo"] });
       void queryClient.invalidateQueries({ queryKey: ["ledger"] });
       setFundForm(false);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const publishRate = useMutation({
+    mutationFn: (values: FxRateInput) => setFxRate(values),
+    onSuccess: () => {
+      toast.success("Rate published.");
+      setRateOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["forex"] });
+      void queryClient.invalidateQueries({ queryKey: ["reference"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -1242,6 +1257,7 @@ function MobileMoney() {
 
       {fundForm && (
         <FundFloatDialog
+          hidden={rateOpen}
           networks={networkOptions}
           currencies={floatCurrencies}
           branches={branchOptions}
@@ -1251,8 +1267,27 @@ function MobileMoney() {
             floatBalances.get(network)?.find((row) => row.currency === currency)?.amount ?? null
           }
           hasRate={(currency) => buyRateByCurrency.has(currency)}
+          onPublishRate={
+            canPublishRates
+              ? (currency) => {
+                  setRateCurrency(currency);
+                  setRateOpen(true);
+                }
+              : undefined
+          }
           onOpenChange={setFundForm}
           onSave={(values) => fundFloat.mutate(values)}
+        />
+      )}
+
+      {fundForm && canPublishRates && rateOpen && (
+        <PublishRateDialog
+          currencies={activeCurrencies(fxCurrencies.data ?? []).filter((c) => c.code !== BASE_CURRENCY)}
+          defaultCurrency={rateCurrency}
+          open={rateOpen}
+          saving={publishRate.isPending}
+          onOpenChange={setRateOpen}
+          onSave={(values) => publishRate.mutate(values)}
         />
       )}
 
