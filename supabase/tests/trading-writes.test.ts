@@ -44,6 +44,19 @@ async function companyOf(table: string, id: string | null) {
   ).then((row) => row?.company_id ?? null);
 }
 
+describe("fx currencies", () => {
+  it("keeps CDF active: deactivating it is refused, other currencies can still be hidden", async () => {
+    const admin = db.asUser(USERS.alphaAdmin);
+    await expect(
+      rpc(admin, "public.save_fx_currency($1,$2,$3,$4)", ["CDF", "Congolese franc", false, 100]),
+    ).rejects.toThrow(/stays active/);
+
+    // USD is an existing alpha row; hide it, then restore it so later tests see the same list.
+    await rpc(admin, "public.save_fx_currency($1,$2,$3,$4)", ["USD", "US Dollar", false, 100]);
+    await rpc(admin, "public.save_fx_currency($1,$2,$3,$4)", ["USD", "US Dollar", true, 100]);
+  });
+});
+
 describe("forex trades", () => {
   it("records a trade for the caller's own company", async () => {
     const id = await rpc<string>(
