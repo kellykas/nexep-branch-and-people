@@ -179,6 +179,8 @@ export interface ReportDocumentInput {
   /** Computed from the records, so the screen and the page agree on them. */
   forex: ForexOpsSummary;
   momo: MomoOpsSummary;
+  /** Reversals, deletions and corrections dated within the period, newest first. */
+  corrections: readonly CorrectionLine[];
   branchRows: readonly BranchPerformance[];
   tellerRows: readonly TellerPerformance[];
   trend: readonly MonthlyPoint[];
@@ -613,6 +615,59 @@ function forexSection(summary: ForexOpsSummary, basis: string): DocSection {
   };
 }
 
+export interface CorrectionLine {
+  /** Date the change was made, YYYY-MM-DD. */
+  date: string;
+  change: string;
+  transaction: string;
+  /** Amount as printed, e.g. "UGX 1,250,000". */
+  amount: string;
+  reason: string;
+  by: string;
+}
+
+function correctionsSection(lines: readonly CorrectionLine[], basis: string): DocSection {
+  const columns: DocColumn[] = [
+    { label: "Date", align: "left", width: 12 },
+    { label: "Change", align: "left", width: 22 },
+    { label: "Transaction", align: "left", width: 30 },
+    { label: "Amount", align: "right", width: 18 },
+    { label: "Reason given", align: "left", width: 40 },
+    { label: "Made by", align: "left", width: 18 },
+  ];
+
+  if (lines.length === 0) {
+    return {
+      id: "corrections",
+      title: "Corrections and deletions",
+      basis,
+      columns,
+      rows: [],
+      emptyText: "No transaction was corrected, reversed or deleted in this period.",
+    };
+  }
+
+  return {
+    id: "corrections",
+    title: "Corrections and deletions",
+    basis,
+    columns,
+    rows: lines.map((line) => ({
+      cells: [
+        textCell(line.date),
+        textCell(line.change),
+        textCell(line.transaction),
+        textCell(line.amount),
+        textCell(line.reason),
+        textCell(line.by),
+      ],
+    })),
+    notes: [
+      `${lines.length} change${lines.length === 1 ? "" : "s"} listed. Each one is already excluded from the figures above.`,
+    ],
+  };
+}
+
 function momoSection(summary: MomoOpsSummary, basis: string): DocSection {
   const columns: DocColumn[] = [
     { label: "Network", align: "left", width: 12 },
@@ -933,6 +988,7 @@ export function buildReportDocument(input: ReportDocumentInput): ReportDocument 
       monthlySection(input.trend, input.trendFrom, range, locale),
       forexSection(forex, operationsBasis),
       momoSection(momo, operationsBasis),
+      correctionsSection(input.corrections, operationsBasis),
       branchSection(input.branchRows, operationsBasis),
       tellerSection(input.tellerRows, operationsBasis),
       cashSection(report, ledgerBasis),

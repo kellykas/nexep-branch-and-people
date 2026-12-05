@@ -46,6 +46,7 @@ import { buildXlsx } from "@/lib/xlsx";
 import { useLanguage } from "@/hooks/use-language";
 import { useSession } from "@/hooks/use-session";
 import { expensesRangeQuery } from "@/services/expenses.service";
+import { CORRECTION_LABELS, correctionsQuery } from "@/services/audit.service";
 import { fxAmendmentsQuery, fxDeletionsQuery, fxRangeQuery } from "@/services/forex.service";
 import { incomesRangeQuery } from "@/services/income.service";
 import { momoRangeQuery } from "@/services/momo.service";
@@ -160,6 +161,7 @@ function Reports() {
   const momo = useQuery({ ...momoRangeQuery(range), enabled: allowed && !invalidRange });
   const expenses = useQuery({ ...expensesRangeQuery(range), enabled: allowed && !invalidRange });
   const incomes = useQuery({ ...incomesRangeQuery(range), enabled: allowed && !invalidRange });
+  const corrections = useQuery({ ...correctionsQuery, enabled: allowed && !invalidRange });
   const branches = useQuery({ ...branchesQuery, enabled: allowed });
   const staff = useQuery({ ...staffQuery, enabled: allowed });
   const company = useQuery({ ...settingsQuery, enabled: allowed });
@@ -295,6 +297,23 @@ function Reports() {
    * One document for the printed page and the workbook, so the PDF and the
    * spreadsheet cannot state different figures.
    */
+  // Corrections are dated by the day they were made; keep only those inside the report period.
+  const correctionLines = useMemo(
+    () =>
+      (corrections.data ?? [])
+        .map((entry) => ({
+          date: entry.occurredAt.slice(0, 10),
+          change: CORRECTION_LABELS[entry.kind],
+          transaction: entry.description,
+          amount: entry.amount,
+          reason: entry.reason,
+          by: entry.actorName,
+        }))
+        .filter((line) => line.date >= range.from && line.date <= range.to)
+        .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
+    [corrections.data, range.from, range.to],
+  );
+
   const reportDocument = useMemo(() => {
     if (!report) return null;
     return buildReportDocument({
@@ -316,6 +335,7 @@ function Reports() {
       prior: priorReport && priorRange ? { report: priorReport, range: priorRange } : null,
       forex: forexSummary,
       momo: momoSummary,
+      corrections: correctionLines,
       branchRows: performance.branches,
       tellerRows: performance.tellers,
       trend,
@@ -324,6 +344,7 @@ function Reports() {
   }, [
     branchScope,
     company.data,
+    correctionLines,
     forexSummary,
     ledger.data?.entries,
     locale,

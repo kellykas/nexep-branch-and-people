@@ -77,6 +77,7 @@ function document(overrides: Partial<Parameters<typeof buildReportDocument>[0]> 
     tellerRows: [],
     trend: [],
     trendFrom: "2025-12-01",
+    corrections: [],
     ...overrides,
   });
 }
@@ -187,6 +188,37 @@ describe("report document", () => {
     expect(identity.get("Prepared by")).toBe("Kelly");
     expect(identity.get("Journal entries")).toBe("2");
     expect(doc.fileName).toBe("findesk-financial-report-2026-11-01-to-2026-11-30");
+  });
+
+  it("lists corrections and deletions with the reason and who made them", () => {
+    const empty = document().sections.find((section) => section.id === "corrections");
+    expect(empty?.rows).toHaveLength(0);
+    expect(empty?.emptyText).toBe(
+      "No transaction was corrected, reversed or deleted in this period.",
+    );
+
+    const doc = document({
+      corrections: [
+        {
+          date: "2026-11-12",
+          change: "Deleted",
+          transaction: "Sell USD 10,000",
+          amount: "UGX 400,000",
+          reason: "Entered twice",
+          by: "Kelly",
+        },
+      ],
+    });
+    const section = doc.sections.find((item) => item.id === "corrections");
+    expect(section?.rows).toHaveLength(1);
+    expect(section?.rows[0]?.cells.map((cell) => cell.text)).toEqual([
+      "2026-11-12",
+      "Deleted",
+      "Sell USD 10,000",
+      "UGX 400,000",
+      "Entered twice",
+      "Kelly",
+    ]);
   });
 
   it("builds a profit and loss that compares with the previous period", () => {
