@@ -110,6 +110,28 @@ async function requirePlatformManager(accessToken: string) {
 
 type AdminClient = Awaited<ReturnType<typeof requirePlatformManager>>["supabaseAdmin"];
 
+/**
+ * A Supabase client that carries the platform manager's own sign-in token.
+ * Database functions such as platform_company_directory() check auth.uid() and
+ * private.is_platform_staff(), and the service-role key alone has no user id,
+ * so those calls must run as the signed-in caller, not as the service role.
+ */
+async function platformRpcClient(accessToken: string) {
+  const { createClient } = await import("@supabase/supabase-js");
+  const url = process.env["SUPABASE_URL"] || import.meta.env["VITE_SUPABASE_URL"];
+  const key =
+    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
+    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+    process.env["SUPABASE_ANON_KEY"];
+  if (!url || !key) {
+    throw new Error("The platform back end is not configured. Contact support.");
+  }
+  return createClient(url, key, {
+    accessToken: async () => accessToken,
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 /** Narrow shape of the query builder this file uses on company_applications. */
 interface ApplicationsQuery {
   select: (columns: string) => ApplicationsQuery;
@@ -660,8 +682,9 @@ export const createCompanySetupLinkFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<CompanySetupLink> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+    const callerDb = await platformRpcClient(data.accessToken);
 
-    const { data: directory, error } = await supabaseAdmin.rpc("platform_company_directory");
+    const { data: directory, error } = await callerDb.rpc("platform_company_directory");
     if (error) throw new Error(error.message);
 
     const company = (
@@ -707,8 +730,9 @@ export const setCompanyPasswordFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<CompanyPasswordResult> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+    const callerDb = await platformRpcClient(data.accessToken);
 
-    const { data: directory, error } = await supabaseAdmin.rpc("platform_company_directory");
+    const { data: directory, error } = await callerDb.rpc("platform_company_directory");
     if (error) throw new Error(error.message);
 
     const company = (
@@ -764,8 +788,9 @@ export const exportCompanyFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<CompanyExport> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+    const callerDb = await platformRpcClient(data.accessToken);
 
-    const { data: exported, error } = await supabaseAdmin.rpc("platform_export_company", {
+    const { data: exported, error } = await callerDb.rpc("platform_export_company", {
       _company_id: data.companyId,
     });
     if (error) throw new Error(error.message);
@@ -806,8 +831,9 @@ export const purgeCompanyFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<PurgedCompany> => {
     const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+    const callerDb = await platformRpcClient(data.accessToken);
 
-    const { data: purged, error } = await supabaseAdmin.rpc("platform_purge_company", {
+    const { data: purged, error } = await callerDb.rpc("platform_purge_company", {
       _company_id: data.companyId,
       _confirmation: data.confirmation,
     });
