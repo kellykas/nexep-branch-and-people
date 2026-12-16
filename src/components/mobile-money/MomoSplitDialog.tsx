@@ -74,7 +74,8 @@ interface Props {
 /**
  * A withdrawal paid in two or more currencies, recorded as one transaction.
  * The commission is one percentage of the total base value and is taken from
- * the base leg; each float is debited for what it paid out.
+ * the first leg. Each leg debits the network's mobile money float and pays
+ * out of its cash float, so the cash float goes down.
  */
 export function MomoSplitDialog({
   branches,
@@ -261,8 +262,9 @@ export function MomoSplitDialog({
           <DialogHeader>
             <DialogTitle>Split withdrawal in two or more currencies</DialogTitle>
             <DialogDescription>
-              One transaction. Each float is debited for what it pays out, and the commission is
-              charged once on the total {BASE_CURRENCY} value.
+              One transaction. Each currency debits the network&apos;s mobile money float and pays
+              out of its cash float. The commission is charged once on the total {BASE_CURRENCY}{" "}
+              value.
             </DialogDescription>
           </DialogHeader>
 

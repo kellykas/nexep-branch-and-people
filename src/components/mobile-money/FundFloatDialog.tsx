@@ -146,7 +146,8 @@ export function FundFloatDialog({
             <DialogDescription>
               Move money from cash or the bank into one of a network&apos;s floats. Mobile money is
               the money in the network; cash float is the money held in hand. Each is kept in USD,
-              UGX and Congolese francs.
+              UGX and Congolese francs. Withdrawals are paid out of the cash float, so it goes down
+              when you record one.
             </DialogDescription>
           </DialogHeader>
 

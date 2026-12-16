@@ -309,9 +309,9 @@ function MobileMoney() {
       }))
       .sort((a, b) => compareCurrencies(a.code, b.code));
   }, [fxRates.data, fxCurrencies.data]);
-  // A network holds a mobile money float and a cash float in each currency. The ledger values every float in
-  // UGX, so a foreign float is shown back in its own currency at today's buy
-  // rate, with the UGX ledger value kept beside it.
+  // A network holds a mobile money float and a cash float in each currency. The
+  // ledger values every float in USD, so a foreign float is shown back in its
+  // own currency at today's buy rate, with the USD ledger value kept beside it.
   const buyRateByCurrency = useMemo(() => {
     const rates = new Map<string, string>();
     for (const rate of latestRates(fxRates.data ?? [])) rates.set(rate.currency, rate.buyRate);
@@ -382,7 +382,7 @@ function MobileMoney() {
     mutationFn: (values: Omit<RecordMomoSplitInput, "idempotencyKey">) =>
       recordMomoSplit({ ...values, idempotencyKey: crypto.randomUUID() }),
     onSuccess: (id, values) => {
-      toast.success("Split withdrawal recorded. All floats were debited in one transaction.");
+      toast.success("Split withdrawal recorded. Cash floats were reduced in one transaction.");
       void queryClient.invalidateQueries({ queryKey: ["momo"] });
       void queryClient.invalidateQueries({ queryKey: ["ledger"] });
       setSplitForm(false);
