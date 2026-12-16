@@ -32,7 +32,7 @@ import {
 } from "@/domain/momo";
 import { parseLedgerAmount } from "@/domain/ledger";
 import { formatRate, ugxValueOfForeign } from "@/domain/forex";
-import { BASE_CURRENCY } from "@/domain/currency";
+import { BASE_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
 import { todayUtcDate } from "@/domain/date";
 import type { StaffFloatPosition } from "@/domain/momoFloat";
 import type { Money } from "@/domain/money";
@@ -42,11 +42,11 @@ const NONE = "__none";
 export interface MomoFormValues {
   network: string;
   type: "deposit" | "withdrawal";
-  /** Currency the customer paid in; the ledger amount is always UGX. */
+  /** Currency the customer paid in; the ledger amount is always the base currency. */
   currency: string;
-  /** The amount in `currency`, or null for UGX. */
+  /** The amount in `currency`, or null for the base currency. */
   foreignAmount: string | null;
-  /** The published rate that valued the foreign amount, or null for UGX. */
+  /** The published rate that valued the foreign amount, or null for the base currency. */
   rate: string | null;
   amount: Money;
   commission: Money;
@@ -87,7 +87,7 @@ interface Props {
   customers: CustomerOption[];
   /** Active networks, in the order the company set. */
   networks: NetworkOption[];
-  /** Currencies with a published rate; empty means only UGX and % are offered. */
+  /** Currencies with a published rate; empty means only the base currency is offered. */
   foreignRates: ForeignRateOption[];
   /** The transaction being corrected; a fresh entry starts blank. */
   initial?: MomoFormValues;
@@ -116,17 +116,19 @@ export function MomoDialog({
   onSave,
 }: Props) {
   // A correction opens on the recorded values, so only what was wrong changes;
-  // a fresh entry still starts blank. The amount is shown in the unit it was
-  // paid in, which is the currency the record keeps.
-  const initialUnit: "ugx" | "foreign" =
-    initial && initial.currency !== BASE_CURRENCY && initial.foreignAmount ? "foreign" : "ugx";
+  // a fresh entry still starts blank. The amount is shown in the currency the
+  // customer paid in, which is the currency the record keeps; USD is the default.
+  const initialCurrency =
+    initial && initial.currency !== BASE_CURRENCY && initial.foreignAmount
+      ? initial.currency
+      : BASE_CURRENCY;
   const [network, setNetwork] = useState(initial?.network ?? networks[0]?.code ?? "");
   const [type, setType] = useState<(typeof MOMO_TYPES)[number]>(initial?.type ?? "deposit");
   const [amount, setAmount] = useState(
     initial
-      ? initialUnit === "foreign"
-        ? (initial.foreignAmount ?? "")
-        : toDecimalString(initial.amount)
+      ? initialCurrency === BASE_CURRENCY
+        ? toDecimalString(initial.amount)
+        : (initial.foreignAmount ?? "")
       : "",
   );
   // Commission is normally a rate of the amount (3 % on MPESA and Airtel Money
@@ -136,15 +138,9 @@ export function MomoDialog({
     initial ? (commissionPercentOf(initial.amount, initial.commission) ?? "") : "",
   );
   // The amount can be typed in USD or in a published foreign currency; the
-  // commission is always a percentage of the base currency amount.
-  const [amountUnit, setAmountUnit] = useState<"ugx" | "foreign">(
-    initial ? initialUnit : foreignRates.length > 0 ? "foreign" : "ugx",
-  );
-  const [foreignCode, setForeignCode] = useState(
-    initial && initial.currency !== BASE_CURRENCY
-      ? initial.currency
-      : (foreignRates[0]?.code ?? ""),
-  );
+  // commission is always a percentage of the base currency amount. USD is
+  // listed first and UGX second, then the franc and any other managed currency.
+  const [amountCurrency, setAmountCurrency] = useState(initialCurrency);
   const [branchId, setBranchId] = useState(initial?.branchId ?? branches[0]?.id ?? "");
   const [customerId, setCustomerId] = useState(initial?.customerId ?? NONE);
   const [customerRef, setCustomerRef] = useState(initial?.customerRef ?? "");
@@ -169,20 +165,30 @@ export function MomoDialog({
     if (!networks.some((option) => option.code === network)) setNetwork(networks[0]?.code ?? "");
   }, [networks, network, correcting]);
 
-  const foreignRate = foreignRates.find((option) => option.code === foreignCode);
+  const isForeign = amountCurrency !== BASE_CURRENCY;
+  const foreignRate = foreignRates.find((option) => option.code === amountCurrency);
+  const currencyOptions = [
+    { code: BASE_CURRENCY, name: getCurrency(BASE_CURRENCY).name },
+    ...foreignRates
+      .filter((option) => option.code !== BASE_CURRENCY)
+      .sort((a, b) => compareCurrencies(a.code, b.code))
+      .map((option) => ({ code: option.code, name: option.name })),
+  ];
+  // A correction can carry a currency whose rate is no longer published; keep
+  // it visible in the selector so the form still shows what was recorded.
+  if (!currencyOptions.some((option) => option.code === amountCurrency)) {
+    currencyOptions.push({ code: amountCurrency, name: getCurrency(amountCurrency).name });
+  }
   const floatLeft = floatPositions?.find(
-    (position) =>
-      position.network === network &&
-      position.currency === (amountUnit === "foreign" ? foreignCode : BASE_CURRENCY),
+    (position) => position.network === network && position.currency === amountCurrency,
   );
   // A foreign amount is converted once, at the published buy rate, so the
   // preview, the validation and the saved base amount all agree.
-  const parsedAmount =
-    amountUnit === "foreign"
-      ? foreignRate && amount.trim() !== ""
-        ? ugxValueOfForeign(amount, foreignRate.buyRate, foreignRate.code)
-        : null
-      : parseLedgerAmount(amount);
+  const parsedAmount = isForeign
+    ? foreignRate && amount.trim() !== ""
+      ? ugxValueOfForeign(amount, foreignRate.buyRate, foreignRate.code)
+      : null
+    : parseLedgerAmount(amount);
   const percentCommission =
     parsedAmount && commission.trim() !== ""
       ? commissionForPercent(parsedAmount, commission)
@@ -199,12 +205,12 @@ export function MomoDialog({
   // A foreign amount is shown back in the currency the customer paid, so the
   // preview and the receipt never present a foreign deposit in the base currency.
   const foreignAmounts =
-    amountUnit === "foreign" && foreignRate && parsedAmount && parsedCommission
+    isForeign && foreignRate && parsedAmount && parsedCommission
       ? momoForeignAmounts({
           type,
           amount: parsedAmount,
           commission: parsedCommission,
-          currency: foreignCode,
+          currency: amountCurrency,
           rate: foreignRate.buyRate,
         })
       : null;
@@ -220,8 +226,12 @@ export function MomoDialog({
         return;
       }
     }
-    if (amountUnit === "foreign" && !parsedAmount) {
-      setError(`Enter a ${foreignCode || "foreign"} amount, for example 100.`);
+    if (isForeign && !foreignRate) {
+      setError(`Publish a ${amountCurrency} rate before recording a ${amountCurrency} transaction.`);
+      return;
+    }
+    if (isForeign && !parsedAmount) {
+      setError(`Enter a ${amountCurrency} amount, for example 100.`);
       return;
     }
     if (commission.trim() !== "" && !percentCommission) {
@@ -231,8 +241,8 @@ export function MomoDialog({
     const parsed = momoSchema.safeParse({
       network,
       type,
-      currency: amountUnit === "foreign" ? foreignCode : BASE_CURRENCY,
-      foreignAmount: amountUnit === "foreign" ? amount.trim() : "",
+      currency: amountCurrency,
+      foreignAmount: isForeign ? amount.trim() : "",
       amount: parsedAmount ? toDecimalString(parsedAmount) : amount,
       commission: parsedCommission ? toDecimalString(parsedCommission) : "0",
       branchId,
@@ -335,64 +345,44 @@ export function MomoDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="momo-amount">
-                  Amount ({amountUnit === "foreign" ? (foreignRate?.code ?? "foreign") : BASE_CURRENCY})
-                </Label>
-                {foreignRates.length > 0 && (
-                  <div className="flex gap-1" role="group" aria-label="Amount currency">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={amountUnit === "foreign" ? "default" : "outline"}
-                      aria-pressed={amountUnit === "foreign"}
-                      onClick={() => {
-                        setAmountUnit("foreign");
-                        setAmount("");
-                      }}
-                    >
-                      {foreignRate?.code ?? "USD"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={amountUnit === "ugx" ? "default" : "outline"}
-                      aria-pressed={amountUnit === "ugx"}
-                      onClick={() => {
-                        setAmountUnit("ugx");
-                        setAmount("");
-                      }}
-                    >
-                      Other
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <Input
-                id="momo-amount"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                inputMode="decimal"
-                placeholder={amountUnit === "foreign" ? "100" : "100000"}
-                required
-              />
-              {amountUnit === "foreign" && foreignRates.length > 0 && (
-                <Select value={foreignCode} onValueChange={setForeignCode}>
-                  <SelectTrigger aria-label="Amount currency code">
+              <Label htmlFor="momo-amount">Amount ({amountCurrency})</Label>
+              <div className="flex gap-2">
+                <Select
+                  value={amountCurrency}
+                  onValueChange={(value) => {
+                    setAmountCurrency(value);
+                    setAmount("");
+                  }}
+                >
+                  <SelectTrigger aria-label="Amount currency" className="w-28 shrink-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {foreignRates.map((option) => (
+                    {currencyOptions.map((option) => (
                       <SelectItem key={option.code} value={option.code}>
-                        {option.code} · {option.name}
+                        {option.code}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                <Input
+                  id="momo-amount"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  inputMode="decimal"
+                  placeholder={isForeign ? "100" : "100.00"}
+                  required
+                />
+              </div>
+              {isForeign && !foreignRate && (
+                <p className="text-xs text-destructive">
+                  No published {amountCurrency} rate. Publish one before recording a {amountCurrency}{" "}
+                  transaction.
+                </p>
               )}
-              {amountUnit === "foreign" && parsedAmount && (
+              {isForeign && foreignRate && parsedAmount && (
                 <p className="text-xs text-muted-foreground">
-                  {`${amount.trim()} ${foreignRate?.code ?? ""} is ${formatMoney(parsedAmount)} at ${formatRate(foreignRate?.buyRate ?? "0")}`}
+                  {`${amount.trim()} ${foreignRate.code} is ${formatMoney(parsedAmount)} at ${formatRate(foreignRate.buyRate)}`}
                 </p>
               )}
             </div>

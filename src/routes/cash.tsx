@@ -313,9 +313,9 @@ function Cash() {
 
       {fundForm && canPublishRates && rateOpen && (
         <PublishRateDialog
-          currencies={activeCurrencies(fxCurrencies.data ?? []).filter(
-            (c) => c.code !== BASE_CURRENCY,
-          )}
+          currencies={activeCurrencies(fxCurrencies.data ?? [])
+            .filter((c) => c.code !== BASE_CURRENCY)
+            .sort((a, b) => compareCurrencies(a.code, b.code))}
           defaultCurrency={rateCurrency}
           open={rateOpen}
           saving={publishRate.isPending}

@@ -27,7 +27,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CURRENCY_REGISTRY, BASE_CURRENCY, getCurrency } from "@/domain/currency";
+import {
+  CURRENCY_REGISTRY,
+  BASE_CURRENCY,
+  compareCurrencies,
+  getCurrency,
+} from "@/domain/currency";
 import { PERMISSIONS, ROLE_PERMISSIONS, isStaffAdmin, isSuperAdmin } from "@/domain/access";
 import { BRAND_COLORS, brandInitials, readableInk } from "@/domain/branding";
 import { RESET_PHRASE, resetConfirmationMatches } from "@/domain/reset";
@@ -701,7 +706,9 @@ function Settings() {
 
           {editable && (
             <PublishRateDialog
-              currencies={(fxCurrencies.data ?? []).filter((c) => c.active && c.code !== BASE_CURRENCY)}
+              currencies={(fxCurrencies.data ?? [])
+                .filter((c) => c.active && c.code !== BASE_CURRENCY)
+                .sort((a, b) => compareCurrencies(a.code, b.code))}
               open={rateOpen}
               saving={publishRate.isPending}
               onOpenChange={setRateOpen}

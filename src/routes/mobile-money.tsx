@@ -305,7 +305,8 @@ function MobileMoney() {
         code: rate.currency,
         name: names.get(rate.currency) ?? rate.currency,
         buyRate: rate.buyRate,
-      }));
+      }))
+      .sort((a, b) => compareCurrencies(a.code, b.code));
   }, [fxRates.data, fxCurrencies.data]);
   // A network holds a mobile money float and a cash float in each currency. The ledger values every float in
   // UGX, so a foreign float is shown back in its own currency at today's buy
@@ -1282,9 +1283,9 @@ function MobileMoney() {
 
       {fundForm && canPublishRates && rateOpen && (
         <PublishRateDialog
-          currencies={activeCurrencies(fxCurrencies.data ?? []).filter(
-            (c) => c.code !== BASE_CURRENCY,
-          )}
+          currencies={activeCurrencies(fxCurrencies.data ?? [])
+            .filter((c) => c.code !== BASE_CURRENCY)
+            .sort((a, b) => compareCurrencies(a.code, b.code))}
           defaultCurrency={rateCurrency}
           open={rateOpen}
           saving={publishRate.isPending}

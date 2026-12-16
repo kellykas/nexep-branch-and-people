@@ -35,10 +35,10 @@ export const BASECURRENCY: CurrencyCode = BASE_CURRENCY;
  */
 export const PRINCIPAL_CURRENCY: CurrencyCode = "USD";
 
-/** The ledger base first, then the principal currency, then the franc, then anything else. */
+/** The ledger base first (USD), then UGX, then the franc, then anything else. */
 export function currencyRank(code: string): number {
   if (code === BASE_CURRENCY) return 0;
-  if (code === PRINCIPAL_CURRENCY) return 1;
+  if (code === "UGX") return 1;
   if (code === "CDF") return 2;
   return 3;
 }
