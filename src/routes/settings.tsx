@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -52,8 +52,9 @@ import { resetCompanyData } from "@/services/admin.service";
 import { uploadLogo } from "@/services/branding.service";
 import { PublishRateDialog } from "@/components/forex/PublishRateDialog";
 import type { FxRateInput } from "@/domain/forex";
+import { formatRate } from "@/domain/forex";
 import { fxCurrenciesQuery } from "@/services/referenceData.service";
-import { setFxRate } from "@/services/forex.service";
+import { fxRatesQuery, latestRates, setFxRate } from "@/services/forex.service";
 import { settingsQuery, updateSettings } from "@/services/settings.service";
 import { branchesQuery, updateBranch, type BranchRecord } from "@/services/staff.service";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,12 @@ function Settings() {
   const settings = useQuery({ ...settingsQuery, enabled: canRead });
   const branches = useQuery({ ...branchesQuery, enabled: canRead });
   const fxCurrencies = useQuery({ ...fxCurrenciesQuery, enabled: canRead });
+  const fxRates = useQuery({ ...fxRatesQuery, enabled: canRead });
+  // The latest published buy and sell rate per currency, newest first per code.
+  const latestRateByCurrency = useMemo(
+    () => new Map(latestRates(fxRates.data ?? []).map((rate) => [rate.currency, rate])),
+    [fxRates.data],
+  );
   const queryClient = useQueryClient();
   const [rateOpen, setRateOpen] = useState(false);
 
@@ -597,6 +604,42 @@ function Settings() {
                     ),
                   },
                   { header: "Name", cell: (currency) => currency.name },
+                  {
+                    header: `Buy rate (${BASE_CURRENCY})`,
+                    align: "right",
+                    cell: (currency) => {
+                      if (currency.code === BASE_CURRENCY)
+                        return <span className="text-muted-foreground">—</span>;
+                      const rate = latestRateByCurrency.get(currency.code);
+                      if (rate)
+                        return (
+                          <span className="tabular font-medium">{formatRate(rate.buyRate)}</span>
+                        );
+                      return (
+                        <span className="text-xs text-muted-foreground">
+                          {fxRates.isPending ? "…" : fxRates.isError ? "—" : "Not published"}
+                        </span>
+                      );
+                    },
+                  },
+                  {
+                    header: `Sell rate (${BASE_CURRENCY})`,
+                    align: "right",
+                    cell: (currency) => {
+                      if (currency.code === BASE_CURRENCY)
+                        return <span className="text-muted-foreground">—</span>;
+                      const rate = latestRateByCurrency.get(currency.code);
+                      if (rate)
+                        return (
+                          <span className="tabular font-medium">{formatRate(rate.sellRate)}</span>
+                        );
+                      return (
+                        <span className="text-xs text-muted-foreground">
+                          {fxRates.isPending ? "…" : fxRates.isError ? "—" : "Not published"}
+                        </span>
+                      );
+                    },
+                  },
                   {
                     header: "Decimals",
                     align: "right",
