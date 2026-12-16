@@ -2,9 +2,18 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/domain/i18n";
+import { resetPasswordSchema } from "@/domain/auth";
 import { DataTable, SectionCard } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { suggestCompanySlug } from "@/domain/companyApplications";
@@ -16,6 +25,7 @@ import {
   platformCompaniesQuery,
   purgeCompany,
   setCompanyActive,
+  setCompanyPassword,
   type NewCompanyInput,
   type PlatformCompany,
 } from "@/services/platform.service";
@@ -49,6 +59,10 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
   const queryClient = useQueryClient();
   const [form, setForm] = useState<NewCompanyInput>(EMPTY);
   const [setup, setSetup] = useState<SetupLinkState | null>(null);
+  const [passwordTarget, setPasswordTarget] = useState<PlatformCompany | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Prefill the form from the request being approved.
   useEffect(() => {
@@ -126,6 +140,49 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
       toast.error(error instanceof Error ? error.message : "Could not create a setup link.");
     },
   });
+
+  const savePassword = useMutation({
+    mutationFn: ({ companyId, password }: { companyId: string; password: string }) =>
+      setCompanyPassword(companyId, password),
+    onSuccess: (result) => {
+      toast.success(
+        `Password updated for ${result.adminEmail}. Share it with the administrator; they can sign in at /portal now.`,
+      );
+      closePasswordDialog();
+    },
+    onError: (error) => {
+      setPasswordError(error instanceof Error ? error.message : "Could not set the password.");
+    },
+  });
+
+  function openPasswordDialog(company: PlatformCompany) {
+    setPasswordTarget(company);
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setPasswordError(null);
+  }
+
+  function closePasswordDialog() {
+    setPasswordTarget(null);
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setPasswordError(null);
+  }
+
+  function handleSetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!passwordTarget) return;
+    const parsed = resetPasswordSchema.safeParse({
+      password: newPassword,
+      confirm: confirmNewPassword,
+    });
+    if (!parsed.success) {
+      setPasswordError(t(parsed.error.issues[0]?.message ?? "Check your details and try again."));
+      return;
+    }
+    setPasswordError(null);
+    savePassword.mutate({ companyId: passwordTarget.id, password: parsed.data.password });
+  }
 
   async function copySetupLink() {
     if (!setup) return;
@@ -278,7 +335,7 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
         </form>
         <p className="px-4 pb-4 text-xs text-muted-foreground">
           {t(
-            "No password is set here. After creating the company you get a one-time link to send to its administrator, who chooses their own password.",
+            "No password is set here. After creating the company you get a one-time link to send, or you can set a password for its administrator from the company row.",
           )}
         </p>
       </SectionCard>
@@ -424,6 +481,20 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
                       type="button"
                       size="sm"
                       variant="outline"
+                      disabled={!company.adminEmail}
+                      title={
+                        company.adminEmail
+                          ? t("Set a new password for this company's administrator")
+                          : t("This company has no active administrator")
+                      }
+                      onClick={() => openPasswordDialog(company)}
+                    >
+                      {t("Set password")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
                       disabled={recovery.isPending || !company.adminEmail}
                       title={
                         company.adminEmail
@@ -460,6 +531,89 @@ export function CompaniesPanel({ approval, onApprovalDone }: CompaniesPanelProps
           />
         )}
       </SectionCard>
+
+      <Dialog
+        open={passwordTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) closePasswordDialog();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Set a new password")}</DialogTitle>
+            <DialogDescription>
+              {t(
+                "Enter a new password for {email}, the administrator of {company}. Share it with them so they can sign in at /portal.",
+                {
+                  email: passwordTarget?.adminEmail ?? "",
+                  company: passwordTarget?.name ?? "",
+                },
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={handleSetPassword}>
+            {passwordError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {passwordError}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="company-admin-password" className="text-xs font-medium">
+                {t("New password")}
+              </Label>
+              <Input
+                id="company-admin-password"
+                type="password"
+                autoComplete="new-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                minLength={8}
+                maxLength={72}
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                required
+                className="h-12 rounded-xl border-border/80 bg-background/60 text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="company-admin-password-confirm" className="text-xs font-medium">
+                {t("Confirm new password")}
+              </Label>
+              <Input
+                id="company-admin-password-confirm"
+                type="password"
+                autoComplete="new-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                minLength={8}
+                maxLength={72}
+                value={confirmNewPassword}
+                onChange={(event) => setConfirmNewPassword(event.target.value)}
+                required
+                className="h-12 rounded-xl border-border/80 bg-background/60 text-sm"
+              />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savePassword.isPending}
+                onClick={closePasswordDialog}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button type="submit" disabled={savePassword.isPending}>
+                {savePassword.isPending ? t("Saving…") : t("Save password")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

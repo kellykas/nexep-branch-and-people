@@ -16,9 +16,11 @@ import {
   listCompanySubscriptionsFn,
   listPlatformActivityFn,
   setCompanyActiveFn,
+  setCompanyPasswordFn,
   setCompanySubscriptionFn,
   type CompanyActiveResult,
   type CompanyExport,
+  type CompanyPasswordResult,
   type CompanySetupLink,
   type CreatedCompany,
   type PurgedCompany,
@@ -110,6 +112,16 @@ export async function setCompanyActive(
 export async function createCompanySetupLink(companyId: string): Promise<CompanySetupLink> {
   return createCompanySetupLinkFn({
     data: { companyId, accessToken: await currentAccessToken(), appOrigin: appOrigin() },
+  });
+}
+
+/** Sets a new password for the company's active administrator directly. */
+export async function setCompanyPassword(
+  companyId: string,
+  password: string,
+): Promise<CompanyPasswordResult> {
+  return setCompanyPasswordFn({
+    data: { companyId, password, accessToken: await currentAccessToken() },
   });
 }
 

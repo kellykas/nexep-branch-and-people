@@ -40,6 +40,11 @@ export interface CompanySetupLink {
   setupLink: string;
 }
 
+export interface CompanyPasswordResult {
+  companyId: string;
+  adminEmail: string;
+}
+
 export interface CompanyActiveResult {
   companyId: string;
   active: boolean;
@@ -212,6 +217,9 @@ function friendlyError(message: string): string {
   if (text.includes("already taken")) return "That short name is already used by another company.";
   if (text.includes("already been registered") || text.includes("already exists")) {
     return "Someone already signs in with that email address.";
+  }
+  if (text.includes("should be different") || text.includes("same password")) {
+    return "Choose a password the administrator has not used before.";
   }
   return message;
 }
@@ -673,6 +681,71 @@ export const createCompanySetupLinkFn = createServerFn({ method: "POST" })
     });
 
     return { companyId: data.companyId, adminEmail: company.admin_email, setupLink };
+  });
+
+/**
+ * Sets a new password for a company's administrator directly, so the platform
+ * owner can hand over working sign-in details without a setup link. The account
+ * is found from the database, never from the browser, and the password itself is
+ * never written to the audit trail.
+ */
+export const setCompanyPasswordFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const data = (input ?? {}) as Record<string, unknown>;
+    const companyId = readText(data["companyId"], 36);
+    const password = typeof data["password"] === "string" ? data["password"] : "";
+    const accessToken = readText(data["accessToken"], 4096);
+
+    if (accessToken.length < 20) {
+      throw new Error("Unauthorized: your session expired. Sign in again.");
+    }
+    if (!UUID_PATTERN.test(companyId)) throw new Error("Unknown company.");
+    if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
+    if (password.length > 72) throw new Error("Password can have at most 72 characters.");
+
+    return { companyId, password, accessToken };
+  })
+  .handler(async ({ data }): Promise<CompanyPasswordResult> => {
+    const { caller, supabaseAdmin } = await requirePlatformManager(data.accessToken);
+
+    const { data: directory, error } = await supabaseAdmin.rpc("platform_company_directory");
+    if (error) throw new Error(error.message);
+
+    const company = (
+      directory as { id: string; name: string; admin_email: string | null }[] | null
+    )?.find((row) => row.id === data.companyId);
+    if (!company) throw new Error("That company no longer exists.");
+    if (!company.admin_email) {
+      throw new Error(
+        "This company has no active administrator. Create one in the company's staff screen before setting a password.",
+      );
+    }
+
+    const adminEmail = company.admin_email;
+    const { data: profiles, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("id, email")
+      .eq("company_id", data.companyId)
+      .eq("active", true);
+    if (profileError) throw new Error(profileError.message);
+
+    const admin = (profiles as { id: string; email: string | null }[] | null)?.find(
+      (row) => (row.email ?? "").toLowerCase() === adminEmail.toLowerCase(),
+    );
+    if (!admin) {
+      throw new Error(`Could not find the sign-in for ${adminEmail}. Issue a setup link instead.`);
+    }
+
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(admin.id, {
+      password: data.password,
+    });
+    if (updateError) throw new Error(friendlyError(updateError.message));
+
+    await writePlatformAudit(supabaseAdmin, caller.userId, "company.set_password", data.companyId, {
+      admin_email: adminEmail,
+    });
+
+    return { companyId: data.companyId, adminEmail };
   });
 
 /** Returns the customer's complete copy as a JSON download. */

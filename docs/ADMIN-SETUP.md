@@ -309,6 +309,9 @@ the app today.
 4. Submitting creates the company, seeds its books and settings, creates the administrator's sign-in,
    and marks the request approved against the new company in one action. Share the one-time setup
    link shown afterwards; the administrator sets their own password and lands in their own portal.
+   To sign in without a link, click **Set password** on the company row, choose a password (8 to 72
+   characters) and give it to the administrator through a safe channel; they sign in at `/portal`
+   with their email and that password.
 5. **Decline** keeps the application for the record with an optional note and gives no portal.
 
 ### 4. Subscriptions (plan and status)
@@ -322,7 +325,8 @@ written to the activity log. No payments are taken.
 Once inside, that administrator brands the company, adds employees and runs its finance. Access is
 own-company only: `current_company_id()` scopes every read and write, so neither its staff nor another
 company can reach each other's data. Platform actions on tenants are recorded in
-`platform_audit_log` (`application.approve`, `application.reject`, `company.create`, …).
+`platform_audit_log` (`application.approve`, `application.reject`, `company.create`,
+`company.set_password`, …).
 
 ## Why not in the app?
 
