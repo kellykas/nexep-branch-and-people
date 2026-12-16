@@ -108,10 +108,16 @@ export function staffFloatErrorMessage(message: string): string {
     return "That network is switched off. Choose another.";
   if (text.includes("enter a float amount")) return "Enter a float amount other than zero.";
   if (text.includes("note can have at most")) return "Keep the note under 300 characters.";
+  const missingStaffFloatSetup =
+    text.includes("momo_staff_floats") ||
+    text.includes("momo_staff_float_positions") ||
+    text.includes("momo_staff_float_allocations") ||
+    text.includes("allocate_momo_staff_float");
   if (
-    text.includes("could not find the function") ||
-    text.includes("schema cache") ||
-    text.includes("does not exist")
+    missingStaffFloatSetup &&
+    (text.includes("could not find the function") ||
+      text.includes("schema cache") ||
+      text.includes("does not exist"))
   ) {
     return "Employee floats need a one-time database setup before they can be used. Ask your administrator to run supabase/migrations/20261117140000_momo_staff_floats.sql in Supabase.";
   }
