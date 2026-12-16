@@ -33,7 +33,7 @@ import {
   momoSchema,
 } from "@/domain/momo";
 import { parseLedgerAmount } from "@/domain/ledger";
-import { formatRate, isValidRate, ugxValueOfForeign } from "@/domain/forex";
+import { formatRate, invertRate, isValidRate, ugxValueOfForeign } from "@/domain/forex";
 import { BASE_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
 import { todayUtcDate } from "@/domain/date";
 import type { StaffFloatPosition } from "@/domain/momoFloat";
@@ -62,7 +62,7 @@ export interface MomoFormValues {
   payoutCurrency: string | null;
   /** Converted payout: network the cash leaves from; null unless converted. */
   payoutNetwork: string | null;
-  /** Converted payout: USD per 1 unit of payoutCurrency; null unless converted. */
+  /** Converted payout: payoutCurrency units per 1 USD; null unless converted. */
   payoutRate: string | null;
 }
 
@@ -230,7 +230,8 @@ export function MomoDialog({
   function handlePayoutCurrencyChange(value: string) {
     setPayoutCurrency(value);
     const option = payoutCurrencies.find((item) => item.code === value);
-    setPayoutRate(value === BASE_CURRENCY || !option?.buyRate ? "" : formatRate(option.buyRate));
+    const inverse = option?.buyRate ? invertRate(option.buyRate) : null;
+    setPayoutRate(value === BASE_CURRENCY || !inverse ? "" : formatRate(inverse));
   }
   const foreignRate = foreignRates.find((option) => option.code === amountCurrency);
   const currencyOptions = [
@@ -346,7 +347,7 @@ export function MomoDialog({
     }
     if (payoutActive) {
       if (!payoutRateValid) {
-        setError(`Enter the payout rate: USD per 1 ${payoutCurrency}, for example 0.00027.`);
+        setError(`Enter the payout rate: ${payoutCurrency} per 1 USD, for example 4235.`);
         return;
       }
       const payoutValue = momoPayoutAmount({
@@ -357,7 +358,7 @@ export function MomoDialog({
         rate: payoutRateText,
       });
       if (!payoutValue || payoutValue.minor <= 0n) {
-        setError(`That rate is too high: it pays the customer nothing in ${payoutCurrency}.`);
+        setError(`That rate is too low: it pays the customer nothing in ${payoutCurrency}.`);
         return;
       }
     }
@@ -531,13 +532,15 @@ export function MomoDialog({
                 </div>
                 {payoutActive && (
                   <div className="space-y-2">
-                    <Label htmlFor="momo-payout-rate">Rate (USD per 1 {payoutCurrency})</Label>
+                    <Label htmlFor="momo-payout-rate">
+                      Rate ({payoutCurrency} per 1 {BASE_CURRENCY})
+                    </Label>
                     <Input
                       id="momo-payout-rate"
                       value={payoutRate}
                       onChange={(event) => setPayoutRate(event.target.value)}
                       inputMode="decimal"
-                      placeholder="0.00027"
+                      placeholder="4235"
                       aria-describedby="momo-payout-rate-hint"
                       required
                     />
@@ -563,8 +566,8 @@ export function MomoDialog({
                   </div>
                   <p id="momo-payout-rate-hint" className="text-xs text-muted-foreground">
                     {payoutRateText !== "" && !payoutRateValid
-                      ? `Enter a rate greater than zero, for example 0.00027 USD per 1 ${payoutCurrency}.`
-                      : `Net USD (amount minus commission) ÷ rate = ${payoutCurrency} paid to the customer. Prefilled from the latest published buy rate when one exists; change it to the rate you agree.`}
+                      ? `Enter a rate greater than zero, for example 4235 ${payoutCurrency} per 1 ${BASE_CURRENCY}.`
+                      : `Net USD (amount minus commission) × rate = ${payoutCurrency} paid to the customer. Prefilled from the latest published buy rate when one exists; change it to the rate you agree.`}
                   </p>
                 </>
               )}
@@ -690,7 +693,7 @@ export function MomoDialog({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Rate</span>
                     <span className="tabular font-medium">
-                      {`${formatRate(payoutRateText)} USD per ${payoutCurrency}`}
+                      {`${formatRate(payoutRateText)} ${payoutCurrency} per ${BASE_CURRENCY}`}
                     </span>
                   </div>
                   {payoutNetwork && payoutNetwork !== network && (

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { money } from "./money";
-import { commissionForPercent, momoCashMovement, momoReversalSchema } from "./momo";
+import {
+  commissionForPercent,
+  momoCashMovement,
+  momoPayoutAmount,
+  momoReversalSchema,
+} from "./momo";
 
 describe("mobile money reversal form", () => {
   it("refuses a reason shorter than four characters", () => {
@@ -60,5 +65,55 @@ describe("commission taken as a percentage", () => {
     expect(commissionForPercent(amount, "-3")).toBeNull();
     expect(commissionForPercent(amount, "3%")).toBeNull();
     expect(commissionForPercent(amount, "101")).toBeNull();
+  });
+});
+
+describe("payout of a converted withdrawal", () => {
+  const amount = money(30000n, "USD");
+  const commission = money(1200n, "USD");
+
+  it("multiplies net USD by the rate in payout currency per 1 USD", () => {
+    // USD 288.00 net × 4235 UGX per USD = 1,219,680 UGX (0 decimals).
+    const payout = momoPayoutAmount({
+      type: "withdrawal",
+      amount,
+      commission,
+      payoutCurrency: "UGX",
+      rate: "4235",
+    });
+    expect(payout).toEqual(money(1219680n, "UGX"));
+  });
+
+  it("rounds half up to the payout currency decimals", () => {
+    // USD 288.00 × 2500.005 KES = 720,001.44 KES (2 decimals).
+    const payout = momoPayoutAmount({
+      type: "withdrawal",
+      amount,
+      commission,
+      payoutCurrency: "KES",
+      rate: "2500.005",
+    });
+    expect(payout).toEqual(money(72000144n, "KES"));
+  });
+
+  it("applies only to a withdrawal paid in another currency", () => {
+    expect(
+      momoPayoutAmount({
+        type: "deposit",
+        amount,
+        commission,
+        payoutCurrency: "UGX",
+        rate: "4235",
+      }),
+    ).toBeNull();
+    expect(
+      momoPayoutAmount({
+        type: "withdrawal",
+        amount,
+        commission,
+        payoutCurrency: "USD",
+        rate: "4235",
+      }),
+    ).toBeNull();
   });
 });

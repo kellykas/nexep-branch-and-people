@@ -143,7 +143,7 @@ export function ReceiptSheet({
           {receipt.payoutRate && (
             <Row
               label="Rate"
-              value={`${formatRate(receipt.payoutRate)} USD per ${payoutCurrency}`}
+              value={`${formatRate(receipt.payoutRate)} ${payoutCurrency} per ${BASE_CURRENCY}`}
             />
           )}
           {receipt.payoutNetwork && receipt.payoutNetwork !== receipt.network && (

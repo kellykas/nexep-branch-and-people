@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewTrade, tradeRateFor, ugxValueOfForeign } from "./forex";
+import { invertRate, previewTrade, tradeRateFor, ugxValueOfForeign } from "./forex";
 
 const rate = { buyRate: "1.100000", sellRate: "1.120000" };
 
@@ -41,5 +41,18 @@ describe("tradeRateFor", () => {
     const sell = previewTrade({ type: "sell", foreignAmount: "1000", currency: "EUR", ...rate });
     expect(sell?.ugx.minor).toBe(112_000n);
     expect(sell!.margin.minor > 0n).toBe(true);
+  });
+});
+
+describe("invertRate", () => {
+  it("turns a USD-per-UGX rate into UGX per USD", () => {
+    expect(invertRate("0.000270")).toBe("3703.703704");
+    expect(invertRate("0.000236")).toBe("4237.288136");
+  });
+
+  it("refuses values that are not a positive rate", () => {
+    expect(invertRate("0")).toBeNull();
+    expect(invertRate("abc")).toBeNull();
+    expect(invertRate("")).toBeNull();
   });
 });

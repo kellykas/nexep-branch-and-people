@@ -61,7 +61,7 @@ export interface MomoRecord {
   payoutCurrency: string | null;
   /** Converted payout: amount in `payoutCurrency` as a decimal string; null unless converted. */
   payoutAmount: string | null;
-  /** Converted payout: USD per 1 unit of `payoutCurrency`; null unless converted. */
+  /** Converted payout: `payoutCurrency` units per 1 USD; null unless converted. */
   payoutRate: string | null;
   /** Null while the transaction stands; set once it has been reversed. */
   reversal: MomoReversal | null;
@@ -234,7 +234,7 @@ export interface RecordMomoInput {
   payoutCurrency?: string | null;
   /** Converted payout: network the cash leaves from; defaults to the withdrawal network. */
   payoutNetwork?: string | null;
-  /** Converted payout: USD per 1 unit of the payout currency. */
+  /** Converted payout: payout currency units per 1 USD. */
   payoutRate?: string | null;
 }
 
@@ -510,7 +510,7 @@ export function momoErrorMessage(message: string): string {
   if (text.includes("unknown or inactive payout currency"))
     return "That payout currency is switched off. Ask a manager to enable it, or choose another.";
   if (text.includes("payout amount must be greater than zero"))
-    return "That rate is too high: it pays the customer nothing. Enter USD per 1 unit of the payout currency.";
+    return "That rate is too low: it pays the customer nothing. Enter the payout currency per 1 USD.";
   if (text.includes("choose a payout currency")) return "Choose a payout currency.";
   if (text.includes("no cash float for"))
     return "That network has no cash float for the payout currency. Ask a manager to set one up.";

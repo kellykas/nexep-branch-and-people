@@ -37,7 +37,7 @@ export interface MomoReceiptData {
   payoutCurrency?: string | null;
   /** Converted payout: amount in payoutCurrency as a decimal string. */
   payoutAmount?: string | null;
-  /** Converted payout: USD per 1 unit of payoutCurrency. */
+  /** Converted payout: payoutCurrency units per 1 USD. */
   payoutRate?: string | null;
   /** Converted payout: network the cash left from. */
   payoutNetwork?: string | null;

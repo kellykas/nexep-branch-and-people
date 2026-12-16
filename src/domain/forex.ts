@@ -89,6 +89,20 @@ export function formatRate(value: string): string {
 
 export const formatRateForDisplay = formatRate;
 
+/**
+ * The reciprocal of a published rate (for example 0.00027 USD per UGX becomes
+ * 3703.703704 UGX per USD), rounded to 6 decimals with trailing zeros trimmed.
+ */
+export function invertRate(value: string): string | null {
+  const micros = rateMicros(value);
+  if (micros === null || micros <= 0n) return null;
+  const inverseMicros = roundDivide(1_000_000_000_000n, micros);
+  if (inverseMicros <= 0n) return null;
+  const whole = inverseMicros / 1_000_000n;
+  const fraction = (inverseMicros % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
 const RATE_PATTERN = /^\d+(\.\d{1,6})?$/;
 
 export function isValidRate(value: string): boolean {
@@ -98,10 +112,7 @@ export function isValidRate(value: string): boolean {
 /** Parse an amount in the currency's minor units (for example cents, or whole UGX). */
 export function parseForeignAmount(value: string, currency = "EUR"): bigint | null {
   const decimals = getCurrency(currency).decimals;
-  const pattern =
-    decimals === 0
-      ? /^(\d+)$/
-      : new RegExp(`^(\\d+)(?:\\.(\\d{1,${decimals}}))?$`);
+  const pattern = decimals === 0 ? /^(\d+)$/ : new RegExp(`^(\\d+)(?:\\.(\\d{1,${decimals}}))?$`);
   const match = pattern.exec(value.trim().replace(/,/g, ""));
   if (!match) return null;
   const whole = BigInt(match[1] ?? "0");

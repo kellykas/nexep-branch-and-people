@@ -10,9 +10,9 @@
  * the form.
  */
 import { z } from "zod";
-import { BASE_CURRENCY } from "./currency";
+import { BASE_CURRENCY, getCurrency } from "./currency";
 import { todayUtcDate } from "./date";
-import { foreignValueOfUgx, parseForeignAmount } from "./forex";
+import { foreignValueOfUgx, isValidRate, parseForeignAmount } from "./forex";
 import { parseLedgerAmount } from "./ledger";
 import { add, money, subtract, type Money } from "./money";
 
@@ -233,10 +233,11 @@ export function momoForeignAmounts(input: {
 
 /**
  * The amount a customer receives when a USD withdrawal is paid out in another
- * currency at the rate the admin typed (USD per 1 unit of the payout currency).
+ * currency at the rate the admin typed (payout currency units per 1 USD).
  * Mirrors record_momo_transaction(): the net USD (amount − commission) is
- * divided by the rate and rounded to the payout currency's minor unit. Returns
- * null when this is not a converted withdrawal or the rate is not valid.
+ * multiplied by the rate and rounded half-up to the payout currency's minor
+ * unit. Returns null when this is not a converted withdrawal or the rate is
+ * not valid.
  */
 export function momoPayoutAmount(input: {
   type: MomoType;
@@ -246,11 +247,18 @@ export function momoPayoutAmount(input: {
   rate: string;
 }): Money | null {
   if (input.type !== "withdrawal" || input.payoutCurrency === BASE_CURRENCY) return null;
-  return foreignValueOfUgx(
-    momoCashMovement(input.type, input.amount, input.commission),
-    input.rate,
-    input.payoutCurrency,
-  );
+  const rate = input.rate.trim();
+  if (!isValidRate(rate)) return null;
+  const [whole = "0", fraction = ""] = rate.split(".");
+  const micros = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0").slice(0, 6));
+  if (micros <= 0n) return null;
+  const net = momoCashMovement(input.type, input.amount, input.commission);
+  const diff = getCurrency(input.payoutCurrency).decimals - 2;
+  // net is in USD cents (2 decimals); rate is foreign units per 1 USD.
+  const numerator = net.minor * micros * (diff >= 0 ? 10n ** BigInt(diff) : 1n);
+  const denominator = 1_000_000n * (diff < 0 ? 10n ** BigInt(-diff) : 1n);
+  const minor = (numerator + denominator / 2n) / denominator;
+  return money(minor, input.payoutCurrency);
 }
 
 /**

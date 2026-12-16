@@ -881,7 +881,7 @@ function MobileMoney() {
                     return (
                       <span
                         className="tabular"
-                        title={`Paid in ${row.payoutCurrency} at ${rate} USD per ${row.payoutCurrency}${network ? ` from ${network}` : ""}`}
+                        title={`Paid in ${row.payoutCurrency} at ${rate} ${row.payoutCurrency} per ${BASE_CURRENCY}${network ? ` from ${network}` : ""}`}
                       >
                         {formatMoney(payout.amount)}
                         <span className="ml-1 text-xs text-muted-foreground">
