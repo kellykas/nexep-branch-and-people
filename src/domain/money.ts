@@ -17,6 +17,22 @@ export function money(minor: bigint, currency: CurrencyCode): Money {
   return { minor, currency };
 }
 
+/**
+ * Parse a stored numeric amount. Database numerics can carry trailing zeros
+ * beyond the currency's decimals (for example UGX 100000.00), so those are
+ * dropped before the currency's precision is applied.
+ */
+export function parseStoredMoney(input: string, currency: CurrencyCode): Money | null {
+  const { decimals } = getCurrency(currency);
+  const clean = input.trim().replace(/,/g, "");
+  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(clean);
+  if (!match) return null;
+  const whole = match[2] ?? "0";
+  const fraction = (match[3] ?? "").slice(0, decimals).padEnd(decimals, "0");
+  const minor = BigInt(whole + fraction || "0");
+  return money(match[1] ? -minor : minor, currency);
+}
+
 /** Parse a decimal string such as "1250.50" into Money. Throws on invalid input. */
 export function parseMoney(input: string, currency: CurrencyCode): Money {
   const { decimals } = getCurrency(currency);

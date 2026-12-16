@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { FormError } from "@/components/shared/FormError";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMoney, money, toDecimalString } from "@/domain/money";
+import { formatMoney, money, parseMoney, sum, toDecimalString } from "@/domain/money";
 import { momoSplitSchema, commissionForPercent } from "@/domain/momo";
 import { parseLedgerAmount } from "@/domain/ledger";
 import { formatRate, ugxValueOfForeign } from "@/domain/forex";
@@ -54,6 +54,12 @@ export interface SplitRateOption {
   buyRate: string;
 }
 
+interface LineDraft {
+  id: number;
+  currency: string;
+  amount: string;
+}
+
 interface Props {
   branches: BranchOption[];
   customers: CustomerOption[];
@@ -66,10 +72,9 @@ interface Props {
 }
 
 /**
- * A withdrawal paid partly in the base currency and partly in a foreign
- * currency, recorded as one transaction. The commission is one percentage of
- * the total base value and is taken from the base leg; each float is debited
- * for what it paid out.
+ * A withdrawal paid in two or more currencies, recorded as one transaction.
+ * The commission is one percentage of the total base value and is taken from
+ * the base leg; each float is debited for what it paid out.
  */
 export function MomoSplitDialog({
   branches,
@@ -81,12 +86,12 @@ export function MomoSplitDialog({
   onOpenChange,
   onSave,
 }: Props) {
+  const nextLineId = useRef(2);
   const [network, setNetwork] = useState(networks[0]?.code ?? "");
-  const [foreignCode, setForeignCode] = useState(
-    foreignRates[0]?.code ?? "",
-  );
-  const [foreignAmount, setForeignAmount] = useState("");
-  const [ugxAmount, setUgxAmount] = useState("");
+  const [lines, setLines] = useState<LineDraft[]>(() => [
+    { id: 0, currency: BASE_CURRENCY, amount: "" },
+    { id: 1, currency: foreignRates[0]?.code ?? "", amount: "" },
+  ]);
   const [commission, setCommission] = useState("");
   const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
   const [customerId, setCustomerId] = useState(NONE);
@@ -100,40 +105,109 @@ export function MomoSplitDialog({
   useEffect(() => {
     if (!branchId && branches[0]) setBranchId(branches[0].id);
   }, [branches, branchId]);
-  // Published rates also load asynchronously; default to the first once they arrive.
+  // Published rates also load asynchronously; fill the first foreign line once they arrive.
   useEffect(() => {
-    if (foreignRates.some((option) => option.code === foreignCode)) return;
-    setForeignCode(foreignRates[0]?.code ?? "");
-  }, [foreignRates, foreignCode]);
+    if (!foreignRates[0]) return;
+    setLines((current) => {
+      const second = current[1];
+      if (!second || second.currency !== "") return current;
+      return current.map((line, index) =>
+        index === 1 ? { ...line, currency: foreignRates[0]?.code ?? "" } : line,
+      );
+    });
+  }, [foreignRates]);
   useEffect(() => {
     if (!networks.some((option) => option.code === network)) {
       setNetwork(networks[0]?.code ?? "");
     }
   }, [networks, network]);
 
-  const foreignRate = foreignRates.find((option) => option.code === foreignCode);
-  // The foreign leg is valued once, at the published buy rate, exactly as the
-  // database does, so the preview and the saved base amounts agree.
-  const foreignUgx =
-    foreignRate && foreignAmount.trim() !== ""
-      ? ugxValueOfForeign(foreignAmount, foreignRate.buyRate, foreignRate.code)
+  const availableCurrencies = useMemo(() => {
+    const seen = new Set<string>();
+    const options: { code: string; name: string }[] = [];
+    for (const code of [BASE_CURRENCY, ...foreignRates.map((rate) => rate.code)]) {
+      if (seen.has(code)) continue;
+      seen.add(code);
+      const rate = foreignRates.find((option) => option.code === code);
+      options.push({ code, name: code === BASE_CURRENCY ? BASE_CURRENCY : (rate?.name ?? code) });
+    }
+    return options;
+  }, [foreignRates]);
+
+  const unusedCurrencies = availableCurrencies.filter(
+    (option) => !lines.some((line) => line.currency === option.code),
+  );
+
+  const rateFor = (currency: string) => foreignRates.find((option) => option.code === currency);
+
+  function lineUsdValue(line: LineDraft): Money | null {
+    if (!line.currency || line.amount.trim() === "") return null;
+    if (line.currency === BASE_CURRENCY) {
+      const parsed = parseLedgerAmount(line.amount);
+      return parsed && parsed.minor > 0n ? parsed : null;
+    }
+    const rate = rateFor(line.currency);
+    if (!rate) return null;
+    const value = ugxValueOfForeign(line.amount, rate.buyRate, line.currency);
+    return value && value.minor > 0n ? value : null;
+  }
+
+  const lineValues = lines.map((line) => lineUsdValue(line));
+  const totalUsd =
+    lines.length >= 2 && lineValues.every((value): value is Money => value !== null)
+      ? sum(lineValues, BASE_CURRENCY)
       : null;
-  const ugxLeg = parseLedgerAmount(ugxAmount);
-  const totalUgx = ugxLeg && foreignUgx ? money(ugxLeg.minor + foreignUgx.minor, BASE_CURRENCY) : null;
   const commissionAmount =
-    totalUgx && commission.trim() !== "" ? commissionForPercent(totalUgx, commission) : null;
+    totalUsd && commission.trim() !== "" ? commissionForPercent(totalUsd, commission) : null;
+
+  function updateLine(id: number, patch: Partial<Pick<LineDraft, "currency" | "amount">>) {
+    setLines((current) =>
+      current.map((line) => (line.id === id ? { ...line, ...patch } : line)),
+    );
+  }
+
+  function addLine() {
+    const next = unusedCurrencies[0];
+    if (!next) return;
+    setLines((current) => [
+      ...current,
+      { id: nextLineId.current++, currency: next.code, amount: "" },
+    ]);
+  }
+
+  function removeLine(id: number) {
+    setLines((current) => (current.length <= 2 ? current : current.filter((line) => line.id !== id)));
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!foreignRate) {
-      setError("Choose a foreign currency that has a published rate.");
+    if (lines.length < 2) {
+      setError("Enter at least two currencies for a split withdrawal.");
       return;
+    }
+    if (lines.some((line) => !line.currency)) {
+      setError("Choose a currency for each line.");
+      return;
+    }
+    if (new Set(lines.map((line) => line.currency)).size !== lines.length) {
+      setError("Each currency can appear only once.");
+      return;
+    }
+    for (const line of lines) {
+      if (line.currency !== BASE_CURRENCY && !rateFor(line.currency)) {
+        setError(`There is no published rate for ${line.currency} yet. Ask a manager to publish one.`);
+        return;
+      }
+      if (!lineUsdValue(line)) {
+        setError(`Enter an amount greater than zero for ${line.currency}.`);
+        return;
+      }
     }
     if (commission.trim() !== "" && !commissionAmount) {
       setError("Enter a commission rate between 0 and 100, for example 3.");
       return;
     }
-    if (commissionAmount && totalUgx && commissionAmount.minor >= totalUgx.minor) {
+    if (commissionAmount && totalUsd && commissionAmount.minor >= totalUsd.minor) {
       setError("The commission must be less than the total USD value.");
       return;
     }
@@ -145,9 +219,7 @@ export function MomoSplitDialog({
     }
     const parsed = momoSplitSchema.safeParse({
       network,
-      foreignCurrency: foreignCode,
-      foreignAmount: foreignAmount.trim(),
-      ugxAmount,
+      lines: lines.map((line) => ({ currency: line.currency, amount: line.amount.trim() })),
       commission: toDecimalString(commissionValue),
       branchId,
       customerId: customerId === NONE ? "" : customerId,
@@ -160,9 +232,8 @@ export function MomoSplitDialog({
       setError(parsed.error.issues[0]?.message ?? "Check the form and try again.");
       return;
     }
-    const ugxParsed = parseLedgerAmount(parsed.data.ugxAmount);
     const commissionParsed = parseLedgerAmount(parsed.data.commission);
-    if (!ugxParsed || !commissionParsed) {
+    if (!commissionParsed) {
       setError("Enter a valid amount.");
       return;
     }
@@ -170,10 +241,11 @@ export function MomoSplitDialog({
     onSave({
       network: parsed.data.network,
       branchId: parsed.data.branchId,
-      ugxAmount: ugxParsed as Money,
-      commission: commissionParsed as Money,
-      foreignCurrency: parsed.data.foreignCurrency,
-      foreignAmount: parsed.data.foreignAmount,
+      lines: parsed.data.lines.map((line) => ({
+        currency: line.currency,
+        amount: toDecimalString(parseMoney(line.amount, line.currency)),
+      })),
+      commission: commissionParsed,
       customerId: parsed.data.customerId === "" ? null : parsed.data.customerId,
       customerRef: parsed.data.customerRef,
       networkRef: parsed.data.networkRef,
@@ -187,7 +259,7 @@ export function MomoSplitDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Split withdrawal in two currencies</DialogTitle>
+            <DialogTitle>Split withdrawal in two or more currencies</DialogTitle>
             <DialogDescription>
               One transaction. Each float is debited for what it pays out, and the commission is
               charged once on the total {BASE_CURRENCY} value.
@@ -227,41 +299,95 @@ export function MomoSplitDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="split-foreign-amount">Paid in {foreignCode || "foreign currency"}</Label>
-              <div className="flex gap-2">
-                <Select value={foreignCode} onValueChange={setForeignCode}>
-                  <SelectTrigger aria-label="Foreign currency" className="w-24">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {foreignRates.map((option) => (
-                      <SelectItem key={option.code} value={option.code}>
-                        {option.code}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  id="split-foreign-amount"
-                  inputMode="decimal"
-                  value={foreignAmount}
-                  onChange={(event) => setForeignAmount(event.target.value)}
-                  placeholder="100"
-                />
-              </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Paid in currencies</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addLine}
+                disabled={unusedCurrencies.length === 0}
+                title={
+                  unusedCurrencies.length === 0
+                    ? "Publish a rate for another currency to add it"
+                    : "Add another currency"
+                }
+              >
+                Add currency
+              </Button>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="split-ugx-amount">Paid in {BASE_CURRENCY}</Label>
-              <Input
-                id="split-ugx-amount"
-                inputMode="decimal"
-                value={ugxAmount}
-                onChange={(event) => setUgxAmount(event.target.value)}
-                placeholder="100.00"
-              />
-            </div>
+            {foreignRates.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No foreign exchange rate is published. Ask a manager to publish a rate before
+                recording a split in another currency.
+              </p>
+            )}
+            {lines.map((line, index) => {
+              const rate = rateFor(line.currency);
+              const usd = lineUsdValue(line);
+              return (
+                <div key={line.id} className="space-y-1">
+                  <div className="flex gap-2">
+                    <Select
+                      value={line.currency}
+                      onValueChange={(value) => updateLine(line.id, { currency: value, amount: "" })}
+                    >
+                      <SelectTrigger
+                        aria-label={`Currency for line ${index + 1}`}
+                        className="w-28"
+                      >
+                        <SelectValue placeholder="Currency" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableCurrencies.map((option) => (
+                          <SelectItem
+                            key={option.code}
+                            value={option.code}
+                            disabled={
+                              option.code !== line.currency &&
+                              lines.some(
+                                (other) => other.id !== line.id && other.currency === option.code,
+                              )
+                            }
+                          >
+                            {option.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      aria-label={`Amount in ${line.currency || "currency"}`}
+                      inputMode="decimal"
+                      value={line.amount}
+                      onChange={(event) => updateLine(line.id, { amount: event.target.value })}
+                      placeholder={line.currency === BASE_CURRENCY ? "100.00" : "100"}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeLine(line.id)}
+                      disabled={lines.length <= 2}
+                      title={
+                        lines.length <= 2
+                          ? "A split needs at least two currencies"
+                          : "Remove this currency"
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  {line.currency && line.currency !== BASE_CURRENCY && (
+                    <p className="text-xs text-muted-foreground">
+                      {rate
+                        ? `${line.currency} at ${formatRate(rate.buyRate)} ${BASE_CURRENCY} per ${line.currency}${usd ? ` = ${formatMoney(usd)}` : ""}`
+                        : `No published rate for ${line.currency}.`}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -287,17 +413,20 @@ export function MomoSplitDialog({
           </div>
 
           <div className="space-y-1 rounded-md border border-border bg-muted/40 p-3 text-sm">
-            {foreignRate && (
-              <p className="text-muted-foreground">
-                {foreignRate.code} valued at {formatRate(foreignRate.buyRate)} {BASE_CURRENCY} per{" "}
-                {foreignRate.code}.
-              </p>
-            )}
-            {foreignUgx && <p>Foreign leg: {formatMoney(foreignUgx)}</p>}
-            {totalUgx && <p>Total {BASE_CURRENCY} value: {formatMoney(totalUgx)}</p>}
+            {lines.map((line, index) => {
+              const usd = lineValues[index];
+              return usd ? (
+                <p key={line.id} className="text-muted-foreground">
+                  {line.currency} value: {formatMoney(usd)}
+                </p>
+              ) : null;
+            })}
+            {totalUsd && <p>Total {BASE_CURRENCY} value: {formatMoney(totalUsd)}</p>}
             {commissionAmount && <p>Commission: {formatMoney(commissionAmount)}</p>}
-            {!totalUgx && (
-              <p className="text-muted-foreground">Enter both amounts to see the total.</p>
+            {!totalUsd && (
+              <p className="text-muted-foreground">
+                Enter an amount for every currency to see the total.
+              </p>
             )}
           </div>
 
@@ -352,7 +481,7 @@ export function MomoSplitDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || availableCurrencies.length < 2}>
               {saving ? "Recording…" : "Record split withdrawal"}
             </Button>
           </DialogFooter>

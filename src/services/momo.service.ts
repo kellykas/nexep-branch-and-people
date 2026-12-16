@@ -11,7 +11,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/services/backend-client";
 import { MOMO_TYPES, type MomoNetwork, type MomoType } from "@/domain/momo";
-import { toDecimalString, type Money } from "@/domain/money";
+import { parseStoredMoney, toDecimalString, type Money } from "@/domain/money";
 import { toMoney } from "./ledger.service";
 import { fetchAllPages } from "./paged-rows";
 
@@ -21,6 +21,15 @@ export interface MomoReversal {
   journalEntryId: string;
   reversedBy: string;
   reversedAt: string;
+}
+
+/** One currency leg of a split withdrawal, as stored in momo_transactions.split_lines. */
+export interface MomoSplitLine {
+  currency: string;
+  amount: string;
+  rate: string | null;
+  usdValue: Money;
+  floatAccountCode: string;
 }
 
 export interface MomoRecord {
@@ -44,6 +53,8 @@ export interface MomoRecord {
   journalEntryId: string | null;
   createdBy: string | null;
   createdAt: string;
+  /** Currency legs of a split withdrawal; empty for every other transaction. */
+  splitLines: MomoSplitLine[];
   /** Null while the transaction stands; set once it has been reversed. */
   reversal: MomoReversal | null;
 }
@@ -66,6 +77,7 @@ export interface MomoRow {
   journal_entry_id: string | null;
   created_by: string | null;
   created_at: string;
+  split_lines?: unknown;
 }
 
 export interface MomoReversalRow {
@@ -79,6 +91,33 @@ export interface MomoReversalRow {
 }
 
 const TYPE_SET = new Set<string>(MOMO_TYPES);
+
+function mapSplitLines(value: unknown): MomoSplitLine[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const line = raw as Record<string, unknown>;
+    const currency = typeof line["currency"] === "string" ? line["currency"] : "";
+    if (!/^[A-Z]{3}$/.test(currency)) return [];
+    const rawAmount =
+      line["amount"] === null || line["amount"] === undefined ? "" : String(line["amount"]);
+    const storedAmount = parseStoredMoney(rawAmount, currency);
+    const amount = storedAmount ? toDecimalString(storedAmount) : rawAmount;
+    const rate =
+      line["rate"] === null || line["rate"] === undefined ? null : String(line["rate"]);
+    const usd = line["usd_value"];
+    return [
+      {
+        currency,
+        amount,
+        rate,
+        usdValue: toMoney(usd === null || usd === undefined ? "0" : String(usd)),
+        floatAccountCode:
+          typeof line["float_account_code"] === "string" ? line["float_account_code"] : "",
+      },
+    ];
+  });
+}
 
 export function mapMomoRow(row: MomoRow, reversal: MomoReversalRow | null = null): MomoRecord {
   // Networks are managed rows, so any stored code is valid; the label is
@@ -103,6 +142,7 @@ export function mapMomoRow(row: MomoRow, reversal: MomoReversalRow | null = null
     journalEntryId: row.journal_entry_id,
     createdBy: row.created_by ?? null,
     createdAt: row.created_at,
+    splitLines: mapSplitLines(row.split_lines),
     reversal: reversal
       ? {
           id: reversal.id,
@@ -187,15 +227,18 @@ export async function recordMomo(input: RecordMomoInput): Promise<string> {
   return data as string;
 }
 
+export interface RecordMomoSplitLine {
+  currency: string;
+  amount: string;
+}
+
 export interface RecordMomoSplitInput {
   network: string;
   branchId: string;
-  /** The UGX cash paid out, commission included. */
-  ugxAmount: Money;
-  /** The single commission, charged on the total UGX value. */
+  /** Two or more currency legs, each paid out of its own float. */
+  lines: RecordMomoSplitLine[];
+  /** The single commission, charged on the total USD value. */
   commission: Money;
-  foreignCurrency: string;
-  foreignAmount: string;
   customerId: string | null;
   customerRef: string;
   networkRef: string;
@@ -204,16 +247,14 @@ export interface RecordMomoSplitInput {
   idempotencyKey: string;
 }
 
-/** Pays a withdrawal partly in UGX and partly in a foreign currency, in one transaction. */
-export async function recordMomoSplit(input: RecordMomoSplitInput): Promise<{ ugx: string; foreign: string }> {
+/** Pays a withdrawal in two or more currencies, in one transaction. */
+export async function recordMomoSplit(input: RecordMomoSplitInput): Promise<string> {
   const client = supabase as unknown as RpcClient;
-  const { data, error } = await client.rpc("record_momo_withdrawal_split", {
+  const { data, error } = await client.rpc("record_momo_withdrawal_split_lines", {
     _network: input.network,
     _branch_id: input.branchId,
-    _ugx_amount: toDecimalString(input.ugxAmount),
+    _lines: input.lines,
     _commission: toDecimalString(input.commission),
-    _foreign_currency: input.foreignCurrency,
-    _foreign_amount: input.foreignAmount,
     _customer_id: input.customerId,
     _customer_ref: input.customerRef,
     _network_ref: input.networkRef,
@@ -222,7 +263,7 @@ export async function recordMomoSplit(input: RecordMomoSplitInput): Promise<{ ug
     _idempotency_key: input.idempotencyKey,
   });
   if (error) throw new Error(momoErrorMessage(error.message));
-  return data as { ugx: string; foreign: string };
+  return data as string;
 }
 
 export interface PendingMomoWithdrawal {
@@ -401,6 +442,16 @@ export function momoErrorMessage(message: string): string {
   if (text.includes("unknown transaction type")) return "Choose a deposit or withdrawal.";
   if (text.includes("no published rate for"))
     return "There is no published rate for that currency yet. Ask a manager to publish one.";
+  if (text.includes("at least two currencies"))
+    return "Enter at least two currencies for a split withdrawal.";
+  if (text.includes("each currency can appear only once"))
+    return "Each currency can appear only once.";
+  if (text.includes("each split amount") || text.includes("each split line must have a value"))
+    return "Enter an amount greater than zero for each currency.";
+  if (text.includes("unknown currency in split withdrawal"))
+    return "Choose a valid currency for each split line.";
+  if (text.includes("split withdrawals cannot be corrected"))
+    return "Split withdrawals cannot be corrected; reverse and record a new one.";
   if (text.includes("no float account for"))
     return "That network has no float account for this currency. Ask a manager to set one up.";
   if (text.includes("invalid or inactive branch")) return "Select an active branch.";

@@ -1,11 +1,19 @@
 import { supabase } from "@/services/backend-client";
 import { BASE_CURRENCY } from "@/domain/currency";
-import { parseMoney } from "@/domain/money";
+import { parseMoney, parseStoredMoney, toDecimalString } from "@/domain/money";
 import { RECEIPT_FORMATS, type CompanySettings, type ReceiptFormat } from "@/domain/settings";
 import { toMoney } from "./ledger.service";
 import type { FxRecord } from "./forex.service";
 import type { MomoNetwork, MomoType } from "@/domain/momo";
 import type { Money } from "@/domain/money";
+
+/** One currency leg of a split withdrawal on a receipt. */
+export interface MomoReceiptSplitLine {
+  currency: string;
+  amount: string;
+  rate: string | null;
+  usdValue: Money;
+}
 
 /** Everything a mobile money receipt prints. Defined here so the dialog and this page share it without a cycle. */
 export interface MomoReceiptData {
@@ -23,6 +31,8 @@ export interface MomoReceiptData {
   customer: string;
   networkRef: string;
   notes: string;
+  /** Currency legs of a split withdrawal; empty for every other transaction. */
+  splitLines?: MomoReceiptSplitLine[];
 }
 
 /**
@@ -110,6 +120,27 @@ function momoFromRow(row: Row): MomoReceiptData {
   // receipt falls back to its UGX figures instead of failing to load.
   const currency = str(row["currency"]);
   const rate = row["rate"] === null || row["rate"] === undefined ? null : String(row["rate"]);
+  const splitLines: MomoReceiptSplitLine[] = Array.isArray(row["splitLines"])
+    ? (row["splitLines"] as unknown[]).flatMap((raw) => {
+        if (!raw || typeof raw !== "object") return [];
+        const line = raw as Row;
+        const lineCurrency = str(line["currency"]);
+        if (!/^[A-Z]{3}$/.test(lineCurrency)) return [];
+        const rawAmount = line["amount"];
+        const amountText = rawAmount === null || rawAmount === undefined ? "" : String(rawAmount);
+        const storedAmount = parseStoredMoney(amountText, lineCurrency);
+        const lineRate = line["rate"];
+        const usd = line["usd_value"];
+        return [
+          {
+            currency: lineCurrency,
+            amount: storedAmount ? toDecimalString(storedAmount) : amountText,
+            rate: lineRate === null || lineRate === undefined ? null : String(lineRate),
+            usdValue: toMoney(usd === null || usd === undefined ? "0" : String(usd)),
+          },
+        ];
+      })
+    : [];
   return {
     id: str(row["id"]),
     branchId: "",
@@ -123,6 +154,7 @@ function momoFromRow(row: Row): MomoReceiptData {
     customer: str(row["customer"]),
     networkRef: str(row["networkRef"]),
     notes: str(row["notes"]),
+    splitLines,
   };
 }
 

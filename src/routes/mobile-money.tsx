@@ -29,9 +29,10 @@ import {
 } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatMoney, money, type Money } from "@/domain/money";
+import { formatMoney, money, parseMoney, type Money } from "@/domain/money";
 import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
-import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
+import { foreignValueOfUgx, ugxValueOfForeign, type FxRateInput } from "@/domain/forex";
+import { parseLedgerAmount } from "@/domain/ledger";
 import {
   MOMO_TYPE_LABELS,
   momoCashMovement,
@@ -380,11 +381,12 @@ function MobileMoney() {
   const saveSplit = useMutation({
     mutationFn: (values: Omit<RecordMomoSplitInput, "idempotencyKey">) =>
       recordMomoSplit({ ...values, idempotencyKey: crypto.randomUUID() }),
-    onSuccess: () => {
-      toast.success("Split withdrawal recorded. Both floats were debited in one transaction.");
+    onSuccess: (id, values) => {
+      toast.success("Split withdrawal recorded. All floats were debited in one transaction.");
       void queryClient.invalidateQueries({ queryKey: ["momo"] });
       void queryClient.invalidateQueries({ queryKey: ["ledger"] });
       setSplitForm(false);
+      setReceipt(receiptFromSplit(id, values));
     },
     onError: (error: Error) => toast.error(momoErrorMessage(error.message)),
   });
@@ -546,6 +548,45 @@ function MobileMoney() {
       customer: (row.customerId ? customerNames.get(row.customerId) : row.customerRef) || "Walk-in",
       networkRef: row.networkRef,
       notes: row.notes,
+      splitLines: row.splitLines,
+    };
+  }
+
+  /** The receipt for a split withdrawal that was just saved. */
+  function receiptFromSplit(
+    id: string,
+    values: Omit<RecordMomoSplitInput, "idempotencyKey">,
+  ): MomoReceiptData {
+    const lines = values.lines.map((line) => {
+      const rate =
+        line.currency === BASE_CURRENCY
+          ? null
+          : (foreignRateOptions.find((option) => option.code === line.currency)?.buyRate ??
+            null);
+      const usdValue =
+        line.currency === BASE_CURRENCY
+          ? (parseLedgerAmount(line.amount) ?? money(0n, BASE_CURRENCY))
+          : ((rate ? ugxValueOfForeign(line.amount, rate, line.currency) : null) ??
+            money(0n, BASE_CURRENCY));
+      return { currency: line.currency, amount: line.amount, rate, usdValue };
+    });
+    const total = lines.reduce((acc, line) => acc + line.usdValue.minor, 0n);
+    return {
+      id,
+      branchId: values.branchId,
+      network: values.network,
+      type: "withdrawal",
+      amount: money(total, BASE_CURRENCY),
+      commission: values.commission,
+      currency: BASE_CURRENCY,
+      rate: null,
+      entryDate: values.entryDate,
+      customer:
+        (values.customerId ? customerNames.get(values.customerId) : values.customerRef) ||
+        "Walk-in",
+      networkRef: values.networkRef,
+      notes: values.notes,
+      splitLines: lines,
     };
   }
 
@@ -742,9 +783,21 @@ function MobileMoney() {
               {
                 header: "Amount",
                 align: "right",
-                cell: (row) => (
-                  <AmountCell ugx={row.amount} foreign={foreignAmountsFor(row)?.amount} />
-                ),
+                cell: (row) =>
+                  row.splitLines.length > 0 ? (
+                    <span className="tabular">
+                      {row.splitLines.map((line) => (
+                        <span key={line.currency} className="block">
+                          {formatMoney(parseMoney(line.amount, line.currency))}
+                        </span>
+                      ))}
+                      <span className="block text-xs text-muted-foreground">
+                        {formatMoney(row.amount)} total
+                      </span>
+                    </span>
+                  ) : (
+                    <AmountCell ugx={row.amount} foreign={foreignAmountsFor(row)?.amount} />
+                  ),
               },
               {
                 header: "Commission",
@@ -815,11 +868,15 @@ function MobileMoney() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={Boolean(row.reversal) || correct.isPending}
+                          disabled={
+                            Boolean(row.reversal) || correct.isPending || row.splitLines.length > 0
+                          }
                           title={
                             row.reversal
                               ? `Already reversed: ${row.reversal.reason}`
-                              : "Correct this transaction: the original is reversed and a corrected entry is posted"
+                              : row.splitLines.length > 0
+                                ? "Split withdrawals cannot be corrected; reverse and record a new one"
+                                : "Correct this transaction: the original is reversed and a corrected entry is posted"
                           }
                           onClick={() => setCorrecting(row)}
                         >

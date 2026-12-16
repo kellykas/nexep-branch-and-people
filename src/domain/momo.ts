@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { BASE_CURRENCY } from "./currency";
 import { todayUtcDate } from "./date";
-import { foreignValueOfUgx } from "./forex";
+import { foreignValueOfUgx, parseForeignAmount } from "./forex";
 import { parseLedgerAmount } from "./ledger";
 import { add, money, subtract, type Money } from "./money";
 
@@ -99,10 +99,28 @@ export const momoSchema = z
   );
 export type MomoInput = z.infer<typeof momoSchema>;
 
+/** One currency leg of a split withdrawal. */
+export const momoSplitLineSchema = z
+  .object({
+    currency: z
+      .string()
+      .trim()
+      .regex(/^[A-Z]{3}$/, "Choose a currency"),
+    amount: z.string().trim(),
+  })
+  .refine(
+    (line) => {
+      const minor = parseForeignAmount(line.amount, line.currency);
+      return minor !== null && minor > 0n;
+    },
+    { message: "Enter an amount greater than zero", path: ["amount"] },
+  );
+export type MomoSplitLineInput = z.infer<typeof momoSplitLineSchema>;
+
 /**
- * A withdrawal paid partly in base currency and partly in a foreign currency,
- * recorded as one transaction. The commission is charged once, on the total
- * base value, and is taken from the base leg.
+ * A withdrawal paid in two or more currencies, recorded as one transaction.
+ * The commission is charged once, on the total base value, and is taken from
+ * the base leg.
  */
 export const momoSplitSchema = z
   .object({
@@ -111,13 +129,13 @@ export const momoSplitSchema = z
       .trim()
       .toLowerCase()
       .regex(/^[a-z0-9_]{2,20}$/, "Choose a mobile money network"),
-    foreignCurrency: z
-      .string()
-      .trim()
-      .regex(/^[A-Z]{3}$/, "Choose a foreign currency")
-      .refine((value) => value !== BASE_CURRENCY, "Choose a foreign currency"),
-    foreignAmount: z.string().trim(),
-    ugxAmount: amountField("Enter a USD amount greater than zero", false),
+    lines: z
+      .array(momoSplitLineSchema)
+      .min(2, "Enter at least two currencies")
+      .refine(
+        (lines) => new Set(lines.map((line) => line.currency)).size === lines.length,
+        "Each currency can appear only once",
+      ),
     commission: amountField("Enter a valid commission (0 or more)", true),
     branchId: z.string().min(1, "Select a branch"),
     customerId: z
@@ -130,17 +148,7 @@ export const momoSplitSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
       .refine((value) => value <= todayUtcDate(), "Entry date cannot be in the future"),
-  })
-  .refine(
-    (data) => MOMO_FOREIGN_AMOUNT.test(data.foreignAmount) && Number(data.foreignAmount) > 0,
-    { message: "Enter a foreign amount greater than zero", path: ["foreignAmount"] },
-  )
-  .refine(
-    (data) =>
-      (parseLedgerAmount(data.ugxAmount)?.minor ?? 0n) >
-      (parseLedgerAmount(data.commission)?.minor ?? 0n),
-    { message: "Commission must be less than the USD amount", path: ["commission"] },
-  );
+  });
 export type MomoSplitInput = z.infer<typeof momoSplitSchema>;
 
 /**

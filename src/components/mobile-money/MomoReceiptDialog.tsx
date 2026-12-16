@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { BASE_CURRENCY } from "@/domain/currency";
-import { formatMoney, type Money } from "@/domain/money";
+import { formatMoney, parseMoney, type Money } from "@/domain/money";
 import { receiptPageStyle, receiptSheetStyle, type ReceiptPaper } from "@/domain/receiptPaper";
 import { useReceiptPaper } from "@/hooks/use-receipt-paper";
 import {
@@ -106,7 +106,20 @@ export function ReceiptSheet({
         label="Network"
         value={`${networkName ?? momoNetworkLabel(receipt.network)} · ${MOMO_TYPE_LABELS[receipt.type]}`}
       />
-      <Row label="Amount" value={formatMoney(foreign?.amount ?? receipt.amount)} />
+      {receipt.splitLines && receipt.splitLines.length > 0 ? (
+        <>
+          {receipt.splitLines.map((line) => (
+            <Row
+              key={line.currency}
+              label={`Paid in ${line.currency}`}
+              value={formatMoney(parseMoney(line.amount, line.currency))}
+            />
+          ))}
+          <Row label="Total value" value={formatMoney(receipt.amount)} />
+        </>
+      ) : (
+        <Row label="Amount" value={formatMoney(foreign?.amount ?? receipt.amount)} />
+      )}
       <Row label="Commission" value={formatMoney(foreign?.commission ?? receipt.commission)} />
       <Row
         label={receipt.type === "deposit" ? "Cash received" : "Cash paid out"}
