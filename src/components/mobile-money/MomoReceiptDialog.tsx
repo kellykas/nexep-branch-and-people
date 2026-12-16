@@ -13,7 +13,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { BASE_CURRENCY } from "@/domain/currency";
-import { formatMoney, parseMoney, type Money } from "@/domain/money";
+import { formatMoney, parseMoney, parseStoredMoney, type Money } from "@/domain/money";
+import { formatRate } from "@/domain/forex";
 import { receiptPageStyle, receiptSheetStyle, type ReceiptPaper } from "@/domain/receiptPaper";
 import { useReceiptPaper } from "@/hooks/use-receipt-paper";
 import {
@@ -71,6 +72,22 @@ export function ReceiptSheet({
           rate: receipt.rate,
         })
       : null;
+  // A USD withdrawal paid out in another currency prints the rate the admin
+  // typed, the payout network when it differs, and what the customer received.
+  const payoutCurrency =
+    receipt.type === "withdrawal" &&
+    receipt.payoutCurrency &&
+    /^[A-Z]{3}$/.test(receipt.payoutCurrency) &&
+    receipt.payoutCurrency !== BASE_CURRENCY
+      ? receipt.payoutCurrency
+      : null;
+  const payout =
+    payoutCurrency && receipt.payoutAmount
+      ? (() => {
+          const stored = parseStoredMoney(receipt.payoutAmount, payoutCurrency);
+          return stored && stored.minor > 0n ? stored : null;
+        })()
+      : null;
   const documentNo = `MM-${receipt.id.slice(0, 8).toUpperCase()}`;
 
   return (
@@ -121,11 +138,30 @@ export function ReceiptSheet({
         <Row label="Amount" value={formatMoney(foreign?.amount ?? receipt.amount)} />
       )}
       <Row label="Commission" value={formatMoney(foreign?.commission ?? receipt.commission)} />
-      <Row
-        label={receipt.type === "deposit" ? "Cash received" : "Cash paid out"}
-        value={formatMoney(foreign?.cash ?? cash)}
-        strong
-      />
+      {payout && payoutCurrency ? (
+        <>
+          {receipt.payoutRate && (
+            <Row
+              label="Rate"
+              value={`${formatRate(receipt.payoutRate)} USD per ${payoutCurrency}`}
+            />
+          )}
+          {receipt.payoutNetwork && receipt.payoutNetwork !== receipt.network && (
+            <Row
+              label="Paid from"
+              value={receipt.payoutNetworkName ?? momoNetworkLabel(receipt.payoutNetwork)}
+            />
+          )}
+          <Row label="Customer receives" value={formatMoney(payout)} strong />
+          <Row label="Net USD paid out" value={formatMoney(cash)} />
+        </>
+      ) : (
+        <Row
+          label={receipt.type === "deposit" ? "Cash received" : "Cash paid out"}
+          value={formatMoney(foreign?.cash ?? cash)}
+          strong
+        />
+      )}
       <Row label="Customer" value={receipt.customer || "Walk-in"} />
       <Row label="Network ref" value={receipt.networkRef || "—"} />
 

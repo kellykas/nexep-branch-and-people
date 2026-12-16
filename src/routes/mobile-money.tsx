@@ -4,7 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
 import { t } from "@/domain/i18n";
-import { MomoDialog, type MomoFormValues } from "@/components/mobile-money/MomoDialog";
+import {
+  MomoDialog,
+  type MomoFormValues,
+  type PayoutCurrencyOption,
+} from "@/components/mobile-money/MomoDialog";
 import { MomoSplitDialog } from "@/components/mobile-money/MomoSplitDialog";
 import {
   CancelPendingDialog,
@@ -29,15 +33,21 @@ import {
 } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatMoney, money, parseMoney, type Money } from "@/domain/money";
-import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
-import { foreignValueOfUgx, ugxValueOfForeign, type FxRateInput } from "@/domain/forex";
+import { formatMoney, money, parseMoney, toDecimalString, type Money } from "@/domain/money";
+import {
+  BASE_CURRENCY,
+  PRINCIPAL_CURRENCY,
+  compareCurrencies,
+  getCurrency,
+} from "@/domain/currency";
+import { foreignValueOfUgx, formatRate, ugxValueOfForeign, type FxRateInput } from "@/domain/forex";
 import { parseLedgerAmount } from "@/domain/ledger";
 import {
   MOMO_TYPE_LABELS,
   momoCashMovement,
   momoForeignAmounts,
   momoNetworkLabel,
+  momoPayoutAmount,
 } from "@/domain/momo";
 import { isSetupMissing } from "@/domain/referenceDataMessages";
 import {
@@ -109,6 +119,19 @@ const FALLBACK_NETWORKS = [
   { code: "airtel", name: "Airtel Money" },
 ];
 
+/** A converted withdrawal's payout in its payout currency, with the net USD paid out. */
+function payoutAmountsFor(row: MomoRecord): { amount: Money; usd: Money } | null {
+  if (!row.payoutCurrency || !row.payoutAmount) return null;
+  let amount: Money;
+  try {
+    amount = parseMoney(row.payoutAmount, row.payoutCurrency);
+  } catch {
+    return null;
+  }
+  if (amount.minor <= 0n) return null;
+  return { amount, usd: momoCashMovement(row.type, row.amount, row.commission) };
+}
+
 /** The row's amounts in the currency the customer paid, or null for UGX. */
 function foreignAmountsFor(row: MomoRecord) {
   if (row.currency === BASE_CURRENCY || !row.rate) return null;
@@ -148,6 +171,9 @@ function formValuesFor(row: MomoRecord): MomoFormValues {
     networkRef: row.networkRef,
     notes: row.notes,
     entryDate: row.entryDate,
+    payoutCurrency: row.payoutCurrency,
+    payoutNetwork: row.payoutNetwork,
+    payoutRate: row.payoutRate,
   };
 }
 
@@ -265,29 +291,49 @@ function MobileMoney() {
     [floatPositions.data, staffNames],
   );
 
-  /** The receipt for a just-saved transaction, whether recorded or corrected. */
-  const receiptFrom = (id: string, values: MomoFormValues): MomoReceiptData => ({
-    id,
-    branchId: values.branchId,
-    network: values.network,
-    type: values.type,
-    amount: values.amount,
-    commission: values.commission,
-    currency: values.currency,
-    rate: values.rate,
-    entryDate: values.entryDate,
-    customer:
-      (values.customerId ? customerNames.get(values.customerId) : values.customerRef) || "Walk-in",
-    networkRef: values.networkRef,
-    notes: values.notes,
-  });
-
   // Networks are company-managed rows, so names come from the table; the built-in
   // MTN/Airtel labels are only a fallback for a row that is not loaded.
   const networkNames = useMemo(
     () => new Map((networks.data ?? []).map((network) => [network.code, network.name])),
     [networks.data],
   );
+  const networkNameOf = (code: string | null): string | null =>
+    code ? (networkNames.get(code) ?? momoNetworkLabel(code)) : null;
+
+  /** The receipt for a just-saved transaction, whether recorded or corrected. */
+  const receiptFrom = (id: string, values: MomoFormValues): MomoReceiptData => {
+    const payout =
+      values.payoutCurrency && values.payoutRate
+        ? momoPayoutAmount({
+            type: values.type,
+            amount: values.amount,
+            commission: values.commission,
+            payoutCurrency: values.payoutCurrency,
+            rate: values.payoutRate,
+          })
+        : null;
+    return {
+      id,
+      branchId: values.branchId,
+      network: values.network,
+      type: values.type,
+      amount: values.amount,
+      commission: values.commission,
+      currency: values.currency,
+      rate: values.rate,
+      entryDate: values.entryDate,
+      customer:
+        (values.customerId ? customerNames.get(values.customerId) : values.customerRef) ||
+        "Walk-in",
+      networkRef: values.networkRef,
+      notes: values.notes,
+      payoutCurrency: values.payoutCurrency,
+      payoutAmount: payout ? toDecimalString(payout) : null,
+      payoutRate: values.payoutRate,
+      payoutNetwork: values.payoutNetwork,
+      payoutNetworkName: networkNameOf(values.payoutNetwork),
+    };
+  };
   const networkOptions = useMemo(() => {
     const managed = activeNetworks(networks.data ?? []).map((network) => ({
       code: network.code,
@@ -317,6 +363,20 @@ function MobileMoney() {
     for (const rate of latestRates(fxRates.data ?? [])) rates.set(rate.currency, rate.buyRate);
     return rates;
   }, [fxRates.data]);
+  // A USD withdrawal can pay the customer in another managed currency at a rate
+  // the admin types; the latest published buy rate is offered as a starting point.
+  const payoutCurrencyOptions: PayoutCurrencyOption[] = useMemo(
+    () =>
+      activeCurrencies(fxCurrencies.data ?? [])
+        .filter((currency) => currency.code !== BASE_CURRENCY)
+        .map((currency) => ({
+          code: currency.code,
+          name: currency.name,
+          buyRate: buyRateByCurrency.get(currency.code) ?? null,
+        }))
+        .sort((a, b) => compareCurrencies(a.code, b.code)),
+    [fxCurrencies.data, buyRateByCurrency],
+  );
 
   const floatBalances = useMemo(() => {
     const balancesByCode = new Map(
@@ -549,6 +609,11 @@ function MobileMoney() {
       networkRef: row.networkRef,
       notes: row.notes,
       splitLines: row.splitLines,
+      payoutCurrency: row.payoutCurrency,
+      payoutAmount: row.payoutAmount,
+      payoutRate: row.payoutRate,
+      payoutNetwork: row.payoutNetwork,
+      payoutNetworkName: networkNameOf(row.payoutNetwork),
     };
   }
 
@@ -561,8 +626,7 @@ function MobileMoney() {
       const rate =
         line.currency === BASE_CURRENCY
           ? null
-          : (foreignRateOptions.find((option) => option.code === line.currency)?.buyRate ??
-            null);
+          : (foreignRateOptions.find((option) => option.code === line.currency)?.buyRate ?? null);
       const usdValue =
         line.currency === BASE_CURRENCY
           ? (parseLedgerAmount(line.amount) ?? money(0n, BASE_CURRENCY))
@@ -809,12 +873,30 @@ function MobileMoney() {
               {
                 header: "Cash movement",
                 align: "right",
-                cell: (row) => (
-                  <AmountCell
-                    ugx={momoCashMovement(row.type, row.amount, row.commission)}
-                    foreign={foreignAmountsFor(row)?.cash}
-                  />
-                ),
+                cell: (row) => {
+                  const payout = payoutAmountsFor(row);
+                  if (payout) {
+                    const rate = row.payoutRate ? formatRate(row.payoutRate) : "";
+                    const network = networkNameOf(row.payoutNetwork);
+                    return (
+                      <span
+                        className="tabular"
+                        title={`Paid in ${row.payoutCurrency} at ${rate} USD per ${row.payoutCurrency}${network ? ` from ${network}` : ""}`}
+                      >
+                        {formatMoney(payout.amount)}
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          {formatMoney(payout.usd)}
+                        </span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <AmountCell
+                      ugx={momoCashMovement(row.type, row.amount, row.commission)}
+                      foreign={foreignAmountsFor(row)?.cash}
+                    />
+                  );
+                },
               },
               {
                 header: "Customer",
@@ -1200,8 +1282,8 @@ function MobileMoney() {
               />
             )}
             <p className="px-5 pb-4 text-xs text-muted-foreground">
-              Every float is posted in the ledger at its {BASE_CURRENCY} value, so a foreign
-              (for example UGX) float is shown back in its own currency at today&apos;s published buy
+              Every float is posted in the ledger at its {BASE_CURRENCY} value, so a foreign (for
+              example UGX) float is shown back in its own currency at today&apos;s published buy
               rate, with the {BASE_CURRENCY} value beside it.
             </p>
           </SectionCard>
@@ -1257,6 +1339,7 @@ function MobileMoney() {
           customers={customerOptions}
           networks={networkOptions}
           foreignRates={foreignRateOptions}
+          payoutCurrencies={payoutCurrencyOptions}
           floatPositions={myFloats}
           open
           saving={saveMomo.isPending}
@@ -1272,6 +1355,7 @@ function MobileMoney() {
           customers={customerOptions}
           networks={networkOptions}
           foreignRates={foreignRateOptions}
+          payoutCurrencies={payoutCurrencyOptions}
           initial={formValuesFor(correcting)}
           correcting
           floatPositions={myFloats}

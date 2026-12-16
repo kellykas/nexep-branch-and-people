@@ -27,11 +27,13 @@ import {
   commissionPercentOf,
   momoCashMovement,
   momoForeignAmounts,
+  momoNetworkLabel,
+  momoPayoutAmount,
   momoReversalSchema,
   momoSchema,
 } from "@/domain/momo";
 import { parseLedgerAmount } from "@/domain/ledger";
-import { formatRate, ugxValueOfForeign } from "@/domain/forex";
+import { formatRate, isValidRate, ugxValueOfForeign } from "@/domain/forex";
 import { BASE_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
 import { todayUtcDate } from "@/domain/date";
 import type { StaffFloatPosition } from "@/domain/momoFloat";
@@ -56,6 +58,12 @@ export interface MomoFormValues {
   networkRef: string;
   notes: string;
   entryDate: string;
+  /** Converted payout: currency the customer receives; null when paid in the amount currency. */
+  payoutCurrency: string | null;
+  /** Converted payout: network the cash leaves from; null unless converted. */
+  payoutNetwork: string | null;
+  /** Converted payout: USD per 1 unit of payoutCurrency; null unless converted. */
+  payoutRate: string | null;
 }
 
 interface BranchOption {
@@ -82,6 +90,13 @@ export interface ForeignRateOption {
   buyRate: string;
 }
 
+/** A currency a USD withdrawal can be paid out in; the latest buy rate is only a starting point. */
+export interface PayoutCurrencyOption {
+  code: string;
+  name: string;
+  buyRate: string | null;
+}
+
 interface Props {
   branches: BranchOption[];
   customers: CustomerOption[];
@@ -89,6 +104,8 @@ interface Props {
   networks: NetworkOption[];
   /** Currencies with a published rate; empty means only the base currency is offered. */
   foreignRates: ForeignRateOption[];
+  /** Currencies a USD withdrawal can be paid out in, with their latest buy rate as a hint. */
+  payoutCurrencies: PayoutCurrencyOption[];
   /** The transaction being corrected; a fresh entry starts blank. */
   initial?: MomoFormValues;
   /** Correcting a recorded transaction: a reason is required and shown. */
@@ -107,6 +124,7 @@ export function MomoDialog({
   customers,
   networks,
   foreignRates,
+  payoutCurrencies,
   initial,
   correcting = false,
   floatPositions,
@@ -147,6 +165,15 @@ export function MomoDialog({
   const [networkRef, setNetworkRef] = useState(initial?.networkRef ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [entryDate, setEntryDate] = useState(initial?.entryDate ?? todayUtcDate());
+  // A USD withdrawal can pay the customer in another currency at a rate the
+  // admin types here; the rate is stored on the transaction only.
+  const [payoutCurrency, setPayoutCurrency] = useState(initial?.payoutCurrency ?? BASE_CURRENCY);
+  const [payoutNetwork, setPayoutNetwork] = useState(
+    initial?.payoutNetwork ?? initial?.network ?? networks[0]?.code ?? "",
+  );
+  const [payoutRate, setPayoutRate] = useState(
+    initial?.payoutRate ? formatRate(initial.payoutRate) : "",
+  );
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -162,10 +189,49 @@ export function MomoDialog({
   // that network is switched off.
   useEffect(() => {
     if (correcting) return;
-    if (!networks.some((option) => option.code === network)) setNetwork(networks[0]?.code ?? "");
-  }, [networks, network, correcting]);
+    if (!networks.some((option) => option.code === network)) {
+      const next = networks[0]?.code ?? "";
+      setNetwork(next);
+      if (!payoutNetwork) setPayoutNetwork(next);
+    }
+  }, [networks, network, payoutNetwork, correcting]);
 
+  // The payout network follows the withdrawal network unless the teller chose
+  // a different one (for example M-Pesa withdrawal paid in Airtel cash).
+  function handleNetworkChange(value: string) {
+    setPayoutNetwork((current) => (!current || current === network ? value : current));
+    setNetwork(value);
+  }
   const isForeign = amountCurrency !== BASE_CURRENCY;
+  // Paying the customer in another currency is only for USD withdrawals.
+  const payoutAllowed = type === "withdrawal" && !isForeign;
+  const payoutActive = payoutAllowed && payoutCurrency !== BASE_CURRENCY;
+  const payoutCurrencyOptions: PayoutCurrencyOption[] = [
+    { code: BASE_CURRENCY, name: "Same as amount", buyRate: null },
+    ...payoutCurrencies
+      .filter((option) => option.code !== BASE_CURRENCY)
+      .sort((a, b) => compareCurrencies(a.code, b.code)),
+  ];
+  // A correction can carry a currency that is no longer managed; keep it visible.
+  if (!payoutCurrencyOptions.some((option) => option.code === payoutCurrency)) {
+    payoutCurrencyOptions.push({
+      code: payoutCurrency,
+      name: getCurrency(payoutCurrency).name,
+      buyRate: null,
+    });
+  }
+  // The same holds for a recorded payout network that is no longer active.
+  const payoutNetworkOptions = networks.some((option) => option.code === payoutNetwork)
+    ? networks
+    : [
+        ...networks,
+        ...(payoutNetwork ? [{ code: payoutNetwork, name: momoNetworkLabel(payoutNetwork) }] : []),
+      ];
+  function handlePayoutCurrencyChange(value: string) {
+    setPayoutCurrency(value);
+    const option = payoutCurrencies.find((item) => item.code === value);
+    setPayoutRate(value === BASE_CURRENCY || !option?.buyRate ? "" : formatRate(option.buyRate));
+  }
   const foreignRate = foreignRates.find((option) => option.code === amountCurrency);
   const currencyOptions = [
     { code: BASE_CURRENCY, name: getCurrency(BASE_CURRENCY).name },
@@ -214,6 +280,20 @@ export function MomoDialog({
           rate: foreignRate.buyRate,
         })
       : null;
+  const payoutRateText = payoutRate.trim();
+  const payoutRateValid = isValidRate(payoutRateText) && Number(payoutRateText) < 1_000_000;
+  // The payout in the customer's currency at the typed rate; the stored amount
+  // is computed by the database from the same net USD and rate.
+  const payoutPreview =
+    payoutActive && showPreview && parsedAmount && parsedCommission && payoutRateValid
+      ? momoPayoutAmount({
+          type,
+          amount: parsedAmount,
+          commission: parsedCommission,
+          payoutCurrency,
+          rate: payoutRateText,
+        })
+      : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,7 +307,9 @@ export function MomoDialog({
       }
     }
     if (isForeign && !foreignRate) {
-      setError(`Publish a ${amountCurrency} rate before recording a ${amountCurrency} transaction.`);
+      setError(
+        `Publish a ${amountCurrency} rate before recording a ${amountCurrency} transaction.`,
+      );
       return;
     }
     if (isForeign && !parsedAmount) {
@@ -262,6 +344,23 @@ export function MomoDialog({
       setError("Enter a valid amount.");
       return;
     }
+    if (payoutActive) {
+      if (!payoutRateValid) {
+        setError(`Enter the payout rate: USD per 1 ${payoutCurrency}, for example 0.00027.`);
+        return;
+      }
+      const payoutValue = momoPayoutAmount({
+        type: parsed.data.type,
+        amount: parsedAmountValue,
+        commission: parsedCommissionValue,
+        payoutCurrency,
+        rate: payoutRateText,
+      });
+      if (!payoutValue || payoutValue.minor <= 0n) {
+        setError(`That rate is too high: it pays the customer nothing in ${payoutCurrency}.`);
+        return;
+      }
+    }
     setError(null);
     onSave(
       {
@@ -278,6 +377,9 @@ export function MomoDialog({
         networkRef: parsed.data.networkRef,
         notes: parsed.data.notes,
         entryDate: parsed.data.entryDate,
+        payoutCurrency: payoutActive ? payoutCurrency : null,
+        payoutNetwork: payoutActive ? payoutNetwork || parsed.data.network : null,
+        payoutRate: payoutActive ? payoutRateText : null,
       },
       correcting ? reason.trim() : undefined,
     );
@@ -323,7 +425,7 @@ export function MomoDialog({
             </div>
             <div className="space-y-2">
               <Label>Network</Label>
-              <Select value={network} onValueChange={setNetwork}>
+              <Select value={network} onValueChange={handleNetworkChange}>
                 <SelectTrigger aria-label="Network">
                   <SelectValue placeholder="Choose a network" />
                 </SelectTrigger>
@@ -376,8 +478,8 @@ export function MomoDialog({
               </div>
               {isForeign && !foreignRate && (
                 <p className="text-xs text-destructive">
-                  No published {amountCurrency} rate. Publish one before recording a {amountCurrency}{" "}
-                  transaction.
+                  No published {amountCurrency} rate. Publish one before recording a{" "}
+                  {amountCurrency} transaction.
                 </p>
               )}
               {isForeign && foreignRate && parsedAmount && (
@@ -405,6 +507,69 @@ export function MomoDialog({
               </p>
             </div>
           </div>
+
+          {payoutAllowed && (
+            <div className="space-y-3 rounded-md border bg-muted/30 px-3 py-3">
+              <p className="text-sm font-medium">Payout to customer</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Payout currency</Label>
+                  <Select value={payoutCurrency} onValueChange={handlePayoutCurrencyChange}>
+                    <SelectTrigger aria-label="Payout currency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {payoutCurrencyOptions.map((option) => (
+                        <SelectItem key={option.code} value={option.code}>
+                          {option.code === BASE_CURRENCY
+                            ? `${BASE_CURRENCY} — same as amount`
+                            : `${option.code} · ${option.name}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {payoutActive && (
+                  <div className="space-y-2">
+                    <Label htmlFor="momo-payout-rate">Rate (USD per 1 {payoutCurrency})</Label>
+                    <Input
+                      id="momo-payout-rate"
+                      value={payoutRate}
+                      onChange={(event) => setPayoutRate(event.target.value)}
+                      inputMode="decimal"
+                      placeholder="0.00027"
+                      aria-describedby="momo-payout-rate-hint"
+                      required
+                    />
+                  </div>
+                )}
+              </div>
+              {payoutActive && (
+                <>
+                  <div className="space-y-2">
+                    <Label>Pay out from network</Label>
+                    <Select value={payoutNetwork} onValueChange={setPayoutNetwork}>
+                      <SelectTrigger aria-label="Payout network">
+                        <SelectValue placeholder="Choose a network" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {payoutNetworkOptions.map((option) => (
+                          <SelectItem key={option.code} value={option.code}>
+                            {option.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p id="momo-payout-rate-hint" className="text-xs text-muted-foreground">
+                    {payoutRateText !== "" && !payoutRateValid
+                      ? `Enter a rate greater than zero, for example 0.00027 USD per 1 ${payoutCurrency}.`
+                      : `Net USD (amount minus commission) ÷ rate = ${payoutCurrency} paid to the customer. Prefilled from the latest published buy rate when one exists; change it to the rate you agree.`}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label>Branch</Label>
@@ -517,9 +682,32 @@ export function MomoDialog({
                   {type === "deposit" ? "Cash received" : "Give the customer"}
                 </span>
                 <span className="tabular font-semibold">
-                  {formatMoney(foreignAmounts?.cash ?? cashMovement)}
+                  {formatMoney(payoutPreview ?? foreignAmounts?.cash ?? cashMovement)}
                 </span>
               </div>
+              {payoutPreview && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Rate</span>
+                    <span className="tabular font-medium">
+                      {`${formatRate(payoutRateText)} USD per ${payoutCurrency}`}
+                    </span>
+                  </div>
+                  {payoutNetwork && payoutNetwork !== network && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Paid from network</span>
+                      <span className="tabular font-medium">
+                        {payoutNetworkOptions.find((option) => option.code === payoutNetwork)
+                          ?.name ?? momoNetworkLabel(payoutNetwork)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Net USD paid out</span>
+                    <span className="tabular font-medium">{formatMoney(cashMovement)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">
                   Float {type === "deposit" ? "pays out" : "receives"}

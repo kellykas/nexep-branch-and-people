@@ -33,6 +33,16 @@ export interface MomoReceiptData {
   notes: string;
   /** Currency legs of a split withdrawal; empty for every other transaction. */
   splitLines?: MomoReceiptSplitLine[];
+  /** Converted payout: currency the customer received; absent unless converted. */
+  payoutCurrency?: string | null;
+  /** Converted payout: amount in payoutCurrency as a decimal string. */
+  payoutAmount?: string | null;
+  /** Converted payout: USD per 1 unit of payoutCurrency. */
+  payoutRate?: string | null;
+  /** Converted payout: network the cash left from. */
+  payoutNetwork?: string | null;
+  /** Converted payout: company-set name of the payout network. */
+  payoutNetworkName?: string | null;
 }
 
 /**
@@ -141,6 +151,19 @@ function momoFromRow(row: Row): MomoReceiptData {
         ];
       })
     : [];
+  const payoutCurrencyRaw = str(row["payoutCurrency"]);
+  const payoutCurrency = /^[A-Z]{3}$/.test(payoutCurrencyRaw) ? payoutCurrencyRaw : null;
+  const rawPayoutAmount = row["payoutAmount"];
+  const payoutAmountText =
+    rawPayoutAmount === null || rawPayoutAmount === undefined ? "" : String(rawPayoutAmount);
+  const storedPayoutAmount = payoutCurrency
+    ? parseStoredMoney(payoutAmountText, payoutCurrency)
+    : null;
+  const rawPayoutRate = row["payoutRate"];
+  const payoutRate =
+    rawPayoutRate === null || rawPayoutRate === undefined ? null : String(rawPayoutRate);
+  const payoutNetwork = str(row["payoutNetwork"]) || null;
+  const payoutNetworkName = str(row["payoutNetworkName"]) || null;
   return {
     id: str(row["id"]),
     branchId: "",
@@ -155,6 +178,15 @@ function momoFromRow(row: Row): MomoReceiptData {
     networkRef: str(row["networkRef"]),
     notes: str(row["notes"]),
     splitLines,
+    ...(payoutCurrency
+      ? {
+          payoutCurrency,
+          payoutAmount: storedPayoutAmount ? toDecimalString(storedPayoutAmount) : payoutAmountText,
+          payoutRate,
+          payoutNetwork,
+          payoutNetworkName,
+        }
+      : {}),
   };
 }
 

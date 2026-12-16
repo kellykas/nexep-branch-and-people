@@ -55,6 +55,14 @@ export interface MomoRecord {
   createdAt: string;
   /** Currency legs of a split withdrawal; empty for every other transaction. */
   splitLines: MomoSplitLine[];
+  /** Converted payout: network the cash left from; null unless converted. */
+  payoutNetwork: string | null;
+  /** Converted payout: currency the customer was paid in; null unless converted. */
+  payoutCurrency: string | null;
+  /** Converted payout: amount in `payoutCurrency` as a decimal string; null unless converted. */
+  payoutAmount: string | null;
+  /** Converted payout: USD per 1 unit of `payoutCurrency`; null unless converted. */
+  payoutRate: string | null;
   /** Null while the transaction stands; set once it has been reversed. */
   reversal: MomoReversal | null;
 }
@@ -78,6 +86,10 @@ export interface MomoRow {
   created_by: string | null;
   created_at: string;
   split_lines?: unknown;
+  payout_network?: string | null;
+  payout_currency?: string | null;
+  payout_amount?: string | number | null;
+  payout_rate?: string | number | null;
 }
 
 export interface MomoReversalRow {
@@ -103,8 +115,7 @@ function mapSplitLines(value: unknown): MomoSplitLine[] {
       line["amount"] === null || line["amount"] === undefined ? "" : String(line["amount"]);
     const storedAmount = parseStoredMoney(rawAmount, currency);
     const amount = storedAmount ? toDecimalString(storedAmount) : rawAmount;
-    const rate =
-      line["rate"] === null || line["rate"] === undefined ? null : String(line["rate"]);
+    const rate = line["rate"] === null || line["rate"] === undefined ? null : String(line["rate"]);
     const usd = line["usd_value"];
     return [
       {
@@ -124,6 +135,24 @@ export function mapMomoRow(row: MomoRow, reversal: MomoReversalRow | null = null
   // resolved by the page from momo_networks.
   if (!row.network) throw new Error("A mobile money transaction has no network");
   if (!TYPE_SET.has(row.type)) throw new Error(`Unknown transaction type: ${row.type}`);
+  const payoutCurrency =
+    typeof row.payout_currency === "string" && /^[A-Z]{3}$/.test(row.payout_currency)
+      ? row.payout_currency
+      : null;
+  const rawPayoutAmount = row.payout_amount;
+  const payoutAmount = (() => {
+    if (!payoutCurrency || rawPayoutAmount === null || rawPayoutAmount === undefined) return null;
+    const text = String(rawPayoutAmount);
+    const stored = parseStoredMoney(text, payoutCurrency);
+    return stored ? toDecimalString(stored) : text;
+  })();
+  const payoutNetwork =
+    typeof row.payout_network === "string" && row.payout_network !== "" ? row.payout_network : null;
+  const rawPayoutRate = row.payout_rate;
+  const payoutRate =
+    payoutCurrency && rawPayoutRate !== null && rawPayoutRate !== undefined
+      ? String(rawPayoutRate)
+      : null;
   return {
     id: row.id,
     network: row.network,
@@ -143,6 +172,10 @@ export function mapMomoRow(row: MomoRow, reversal: MomoReversalRow | null = null
     createdBy: row.created_by ?? null,
     createdAt: row.created_at,
     splitLines: mapSplitLines(row.split_lines),
+    payoutNetwork,
+    payoutCurrency,
+    payoutAmount,
+    payoutRate,
     reversal: reversal
       ? {
           id: reversal.id,
@@ -197,6 +230,12 @@ export interface RecordMomoInput {
   notes: string;
   entryDate: string;
   idempotencyKey: string;
+  /** Converted payout: currency the customer receives; null when paid in the amount currency. */
+  payoutCurrency?: string | null;
+  /** Converted payout: network the cash leaves from; defaults to the withdrawal network. */
+  payoutNetwork?: string | null;
+  /** Converted payout: USD per 1 unit of the payout currency. */
+  payoutRate?: string | null;
 }
 
 /** The RPC arguments shared by recording and correcting a transaction. */
@@ -215,6 +254,9 @@ function momoRpcArgs(input: RecordMomoInput) {
     _idempotency_key: input.idempotencyKey,
     _currency: input.currency,
     _foreign_amount: input.foreignAmount,
+    _payout_network: input.payoutNetwork ?? null,
+    _payout_currency: input.payoutCurrency ?? null,
+    _payout_rate: input.payoutRate ?? null,
   };
 }
 
@@ -311,7 +353,9 @@ export function mapPendingMomoRow(row: PendingMomoRow): PendingMomoWithdrawal {
 export async function listPendingMomoWithdrawals(): Promise<PendingMomoWithdrawal[]> {
   const { data, error } = await supabase
     .from("momo_pending_withdrawals")
-    .select("id, network, amount, commission, branch_id, customer_id, customer_ref, network_ref, notes, created_at")
+    .select(
+      "id, network, amount, commission, branch_id, customer_id, customer_ref, network_ref, notes, created_at",
+    )
     .eq("status", "pending")
     .order("created_at", { ascending: false });
   if (error) throw new Error(momoErrorMessage(error.message));
@@ -355,13 +399,18 @@ export async function createPendingMomoWithdrawal(input: CreatePendingMomoInput)
 /** Confirms the customer collected the cash. Posts the withdrawal to the ledger now. */
 export async function collectPendingMomoWithdrawal(pendingId: string): Promise<string> {
   const client = supabase as unknown as RpcClient;
-  const { data, error } = await client.rpc("collect_pending_momo_withdrawal", { _pending_id: pendingId });
+  const { data, error } = await client.rpc("collect_pending_momo_withdrawal", {
+    _pending_id: pendingId,
+  });
   if (error) throw new Error(momoErrorMessage(error.message));
   return data as string;
 }
 
 /** Drops a held withdrawal that will not be collected. Posts nothing. */
-export async function cancelPendingMomoWithdrawal(pendingId: string, reason: string): Promise<void> {
+export async function cancelPendingMomoWithdrawal(
+  pendingId: string,
+  reason: string,
+): Promise<void> {
   const client = supabase as unknown as RpcClient;
   const { error } = await client.rpc("cancel_pending_momo_withdrawal", {
     _pending_id: pendingId,
@@ -452,6 +501,19 @@ export function momoErrorMessage(message: string): string {
     return "Choose a valid currency for each split line.";
   if (text.includes("split withdrawals cannot be corrected"))
     return "Split withdrawals cannot be corrected; reverse and record a new one.";
+  if (text.includes("converted payout is only available for withdrawals"))
+    return "A payout in another currency is only available for withdrawals.";
+  if (text.includes("converted payout is only available for usd withdrawals"))
+    return "A payout in another currency is only available for USD withdrawals.";
+  if (text.includes("enter a payout rate greater than zero"))
+    return "Enter a payout rate greater than zero.";
+  if (text.includes("unknown or inactive payout currency"))
+    return "That payout currency is switched off. Ask a manager to enable it, or choose another.";
+  if (text.includes("payout amount must be greater than zero"))
+    return "That rate is too high: it pays the customer nothing. Enter USD per 1 unit of the payout currency.";
+  if (text.includes("choose a payout currency")) return "Choose a payout currency.";
+  if (text.includes("no cash float for"))
+    return "That network has no cash float for the payout currency. Ask a manager to set one up.";
   if (text.includes("no float account for"))
     return "That network has no float account for this currency. Ask a manager to set one up.";
   if (text.includes("invalid or inactive branch")) return "Select an active branch.";

@@ -122,33 +122,32 @@ export type MomoSplitLineInput = z.infer<typeof momoSplitLineSchema>;
  * The commission is charged once, on the total base value, and is taken from
  * the base leg.
  */
-export const momoSplitSchema = z
-  .object({
-    network: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .regex(/^[a-z0-9_]{2,20}$/, "Choose a mobile money network"),
-    lines: z
-      .array(momoSplitLineSchema)
-      .min(2, "Enter at least two currencies")
-      .refine(
-        (lines) => new Set(lines.map((line) => line.currency)).size === lines.length,
-        "Each currency can appear only once",
-      ),
-    commission: amountField("Enter a valid commission (0 or more)", true),
-    branchId: z.string().min(1, "Select a branch"),
-    customerId: z
-      .string()
-      .refine((value) => value === "" || UUID.test(value), "Select a valid customer"),
-    customerRef: z.string().trim().max(80, "Customer reference can have at most 80 characters"),
-    networkRef: z.string().trim().max(40, "Network reference can have at most 40 characters"),
-    notes: z.string().trim().max(300, "Notes can have at most 300 characters"),
-    entryDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
-      .refine((value) => value <= todayUtcDate(), "Entry date cannot be in the future"),
-  });
+export const momoSplitSchema = z.object({
+  network: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9_]{2,20}$/, "Choose a mobile money network"),
+  lines: z
+    .array(momoSplitLineSchema)
+    .min(2, "Enter at least two currencies")
+    .refine(
+      (lines) => new Set(lines.map((line) => line.currency)).size === lines.length,
+      "Each currency can appear only once",
+    ),
+  commission: amountField("Enter a valid commission (0 or more)", true),
+  branchId: z.string().min(1, "Select a branch"),
+  customerId: z
+    .string()
+    .refine((value) => value === "" || UUID.test(value), "Select a valid customer"),
+  customerRef: z.string().trim().max(80, "Customer reference can have at most 80 characters"),
+  networkRef: z.string().trim().max(40, "Network reference can have at most 40 characters"),
+  notes: z.string().trim().max(300, "Notes can have at most 300 characters"),
+  entryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
+    .refine((value) => value <= todayUtcDate(), "Entry date cannot be in the future"),
+});
 export type MomoSplitInput = z.infer<typeof momoSplitSchema>;
 
 /**
@@ -230,6 +229,28 @@ export function momoForeignAmounts(input: {
   );
   if (!amount || !commission || !cash) return null;
   return { amount, commission, cash };
+}
+
+/**
+ * The amount a customer receives when a USD withdrawal is paid out in another
+ * currency at the rate the admin typed (USD per 1 unit of the payout currency).
+ * Mirrors record_momo_transaction(): the net USD (amount − commission) is
+ * divided by the rate and rounded to the payout currency's minor unit. Returns
+ * null when this is not a converted withdrawal or the rate is not valid.
+ */
+export function momoPayoutAmount(input: {
+  type: MomoType;
+  amount: Money;
+  commission: Money;
+  payoutCurrency: string;
+  rate: string;
+}): Money | null {
+  if (input.type !== "withdrawal" || input.payoutCurrency === BASE_CURRENCY) return null;
+  return foreignValueOfUgx(
+    momoCashMovement(input.type, input.amount, input.commission),
+    input.rate,
+    input.payoutCurrency,
+  );
 }
 
 /**
