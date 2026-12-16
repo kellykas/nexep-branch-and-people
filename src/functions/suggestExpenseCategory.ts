@@ -102,7 +102,7 @@ export const suggestExpenseCategoryFn = createServerFn({ method: "POST" })
             { role: "system", content: CATEGORY_PROMPT },
             {
               role: "user",
-              content: `Description: ${data.description}\nAmount (UGX): ${data.amount || "not given"}`,
+              content: `Description: ${data.description}\nAmount (USD): ${data.amount || "not given"}`,
             },
           ],
         }),

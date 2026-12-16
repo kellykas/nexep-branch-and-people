@@ -153,13 +153,13 @@ export function IncomeDialog({
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="income-amount">Amount (UGX)</Label>
+              <Label htmlFor="income-amount">Amount (USD)</Label>
               <Input
                 id="income-amount"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 inputMode="decimal"
-                placeholder="50000"
+                placeholder="50.00"
                 required
               />
             </div>

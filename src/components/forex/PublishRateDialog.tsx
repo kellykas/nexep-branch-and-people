@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BASE_CURRENCY } from "@/domain/currency";
 import { fxRateSchema, type FxRateInput } from "@/domain/forex";
 
 interface CurrencyOption {
@@ -43,7 +44,7 @@ export function PublishRateDialog({
   onOpenChange,
   onSave,
 }: {
-  /** Foreign currencies the company trades (UGX is excluded by the caller). */
+  /** Foreign currencies the company trades (the base currency is excluded by the caller). */
   currencies: CurrencyOption[];
   /** Pre-selects this currency, for example the one a float is waiting on. */
   defaultCurrency?: string | undefined;
@@ -76,8 +77,8 @@ export function PublishRateDialog({
           <DialogHeader>
             <DialogTitle>Publish rate</DialogTitle>
             <DialogDescription>
-              Publish the buy and sell rate for a currency, in UGX per unit. A new rate is added
-              as a new row; earlier rates are kept for past trades.
+              Publish the buy and sell rate for a currency, in {BASE_CURRENCY} per unit. A new rate
+              is added as a new row; earlier rates are kept for past trades.
             </DialogDescription>
           </DialogHeader>
 
@@ -101,24 +102,24 @@ export function PublishRateDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="publish-rate-buy">Buy rate (UGX)</Label>
+              <Label htmlFor="publish-rate-buy">Buy rate ({BASE_CURRENCY})</Label>
               <Input
                 id="publish-rate-buy"
                 value={buyRate}
                 onChange={(event) => setBuyRate(event.target.value)}
                 inputMode="decimal"
-                placeholder="3700"
+                placeholder="1.10"
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="publish-rate-sell">Sell rate (UGX)</Label>
+              <Label htmlFor="publish-rate-sell">Sell rate ({BASE_CURRENCY})</Label>
               <Input
                 id="publish-rate-sell"
                 value={sellRate}
                 onChange={(event) => setSellRate(event.target.value)}
                 inputMode="decimal"
-                placeholder="3750"
+                placeholder="1.12"
                 required
               />
             </div>

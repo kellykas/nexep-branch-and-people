@@ -21,7 +21,7 @@ vi.mock("@/services/backend-client", () => ({
             return { data: entries.slice(from, to + 1), error: null };
           }
           query.lineIds.push(ids);
-          return { data: ids.map((entry_id) => ({ entry_id, side: "debit", amount: "1", memo: "" })).slice(from, to + 1), error: null };
+          return { data: ids.map((entry_id) => ({ entry_id, side: "debit", amount: "0.01", memo: "" })).slice(from, to + 1), error: null };
         },
       };
       return builder;

@@ -36,10 +36,10 @@ const accounts = [
 
 describe("numericToMinor", () => {
   it("parses PostgREST numerics without floats", () => {
-    expect(numericToMinor("1,250.00".replace(",", ""))).toBe(1_250n);
+    expect(numericToMinor("1,250.00".replace(",", ""))).toBe(125_000n);
     expect(numericToMinor("0.00")).toBe(0n);
-    expect(numericToMinor("-75.00")).toBe(-75n);
-    expect(numericToMinor(42)).toBe(42n);
+    expect(numericToMinor("-75.00")).toBe(-7_500n);
+    expect(numericToMinor(42)).toBe(4_200n);
   });
 });
 
@@ -55,10 +55,10 @@ describe("period report", () => {
     const report = buildPeriodReport(accounts, lines);
 
     expect(report.trial.balanced).toBe(true);
-    expect(report.trial.debitTotal.minor).toBe(380_000n);
-    expect(report.incomeTotal.minor).toBe(300_000n);
-    expect(report.expenseTotal.minor).toBe(80_000n);
-    expect(report.netProfit.minor).toBe(220_000n);
+    expect(report.trial.debitTotal.minor).toBe(38_000_000n);
+    expect(report.incomeTotal.minor).toBe(30_000_000n);
+    expect(report.expenseTotal.minor).toBe(8_000_000n);
+    expect(report.netProfit.minor).toBe(22_000_000n);
     expect(report.postedLines).toBe(4);
   });
 
@@ -76,7 +76,7 @@ describe("period report", () => {
       { accountId: "a3", side: "debit", amount: "50000.00" },
       { accountId: "a1", side: "credit", amount: "50000.00" },
     ]);
-    expect(report.netProfit.minor).toBe(-50_000n);
+    expect(report.netProfit.minor).toBe(-5_000_000n);
   });
 });
 
@@ -113,13 +113,13 @@ describe("monthly trend", () => {
     const points = buildMonthlyTrend(accounts, dated, { from: "2026-09-01", to: "2026-11-30" });
 
     expect(points.map((point) => point.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
-    expect(points[0]?.income.minor).toBe(300_000n);
-    expect(points[0]?.expenses.minor).toBe(80_000n);
+    expect(points[0]?.income.minor).toBe(30_000_000n);
+    expect(points[0]?.expenses.minor).toBe(8_000_000n);
     expect(points[1]?.income.minor).toBe(0n);
     expect(points[1]?.net.minor).toBe(0n);
-    expect(points[2]?.income.minor).toBe(480_000n);
-    expect(points[2]?.expenses.minor).toBe(120_000n);
-    expect(points[2]?.net.minor).toBe(360_000n);
+    expect(points[2]?.income.minor).toBe(48_000_000n);
+    expect(points[2]?.expenses.minor).toBe(12_000_000n);
+    expect(points[2]?.net.minor).toBe(36_000_000n);
   });
 
   it("crosses a year boundary in order and rejects a backwards range", () => {
@@ -131,19 +131,19 @@ describe("monthly trend", () => {
 
 describe("change against the previous period", () => {
   it("reports a rise and a fall with one decimal", () => {
-    expect(changeVsPrevious(money(1124n, "UGX"), money(1000n, "UGX"))).toEqual({
+    expect(changeVsPrevious(money(1124n, "USD"), money(1000n, "USD"))).toEqual({
       delta: "+12.4%",
       direction: "up",
     });
-    expect(changeVsPrevious(money(800n, "UGX"), money(1000n, "UGX"))).toEqual({
+    expect(changeVsPrevious(money(800n, "USD"), money(1000n, "USD"))).toEqual({
       delta: "-20.0%",
       direction: "down",
     });
   });
 
   it("has no percentage without a baseline", () => {
-    expect(changeVsPrevious(money(500n, "UGX"), money(0n, "UGX"))).toBeNull();
-    expect(changeVsPrevious(money(500n, "UGX"), money(500n, "UGX"))).toEqual({
+    expect(changeVsPrevious(money(500n, "USD"), money(0n, "USD"))).toBeNull();
+    expect(changeVsPrevious(money(500n, "USD"), money(500n, "USD"))).toEqual({
       delta: "0.0%",
       direction: "flat",
     });
@@ -158,18 +158,18 @@ describe("branch and teller performance", () => {
       { id: "b3", code: "003", name: "Idle" },
     ],
     staff: [{ id: "u1", displayName: "Kelly" }],
-    trades: [{ branchId: "b1", ugxAmount: money(1000n, "UGX"), createdBy: "u1" }],
+    trades: [{ branchId: "b1", ugxAmount: money(1000n, "USD"), createdBy: "u1" }],
     momo: [
       {
         branchId: "b1",
         type: "deposit" as const,
-        amount: money(200n, "UGX"),
-        commission: money(50n, "UGX"),
+        amount: money(200n, "USD"),
+        commission: money(50n, "USD"),
         createdBy: "u1",
       },
     ],
-    expenses: [{ branchId: "b2", amount: money(300n, "UGX"), createdBy: "u2" }],
-    income: [{ branchId: "b2", amount: money(120n, "UGX"), createdBy: null }],
+    expenses: [{ branchId: "b2", amount: money(300n, "USD"), createdBy: "u2" }],
+    income: [{ branchId: "b2", amount: money(120n, "USD"), createdBy: null }],
   };
 
   it("totals each branch and drops branches with no activity", () => {

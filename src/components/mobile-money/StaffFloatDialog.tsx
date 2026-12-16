@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { BASE_CURRENCY, getCurrency } from "@/domain/currency";
 import { formatMoney, money, toDecimalString } from "@/domain/money";
 import {
   parseAmount,
@@ -79,7 +80,7 @@ export function StaffFloatDialog({
 }) {
   const [userId, setUserId] = useState(employees[0]?.id ?? "");
   const [network, setNetwork] = useState(networks[0]?.code ?? "");
-  const [currency, setCurrency] = useState(currencies[0]?.code ?? "UGX");
+  const [currency, setCurrency] = useState(currencies[0]?.code ?? BASE_CURRENCY);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -191,11 +192,11 @@ export function StaffFloatDialog({
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
-              placeholder={currency === "UGX" ? "2000000" : "100.00"}
+              placeholder={getCurrency(currency).decimals === 0 ? "2000000" : "100.00"}
               required
             />
             <p className="text-xs text-muted-foreground">
-              A negative amount takes float back, for example -50000.
+              A negative amount takes float back, for example -500.00.
             </p>
           </div>
 

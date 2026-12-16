@@ -89,16 +89,16 @@ describe("forex operations", () => {
       type: "sell" as const,
       currency: "USD",
       foreignAmount: money(10_000n, "USD"),
-      ugxAmount: money(400_000n, "UGX"),
-      margin: money(20_000n, "UGX"),
+      ugxAmount: money(400_000n, "USD"),
+      margin: money(20_000n, "USD"),
     },
     {
       id: "t2",
       type: "buy" as const,
       currency: "USD",
       foreignAmount: money(5_000n, "USD"),
-      ugxAmount: money(210_000n, "UGX"),
-      margin: money(0n, "UGX"),
+      ugxAmount: money(210_000n, "USD"),
+      margin: money(0n, "USD"),
     },
   ];
 
@@ -130,8 +130,8 @@ describe("forex operations", () => {
           type: "buy" as const,
           currency: "USD",
           foreignAmount: money(2_500n, "USD"),
-          ugxAmount: money(105_000n, "UGX"),
-          margin: money(0n, "UGX"),
+          ugxAmount: money(105_000n, "USD"),
+          margin: money(0n, "USD"),
         },
       ],
       new Set(),
@@ -148,22 +148,22 @@ describe("mobile money operations", () => {
       {
         network: "mtn",
         type: "deposit",
-        amount: money(10_000n, "UGX"),
-        commission: money(500n, "UGX"),
+        amount: money(10_000n, "USD"),
+        commission: money(500n, "USD"),
         reversed: false,
       },
       {
         network: "mtn",
         type: "withdrawal",
-        amount: money(4_000n, "UGX"),
-        commission: money(200n, "UGX"),
+        amount: money(4_000n, "USD"),
+        commission: money(200n, "USD"),
         reversed: false,
       },
       {
         network: "airtel",
         type: "deposit",
-        amount: money(9_000n, "UGX"),
-        commission: money(100n, "UGX"),
+        amount: money(9_000n, "USD"),
+        commission: money(100n, "USD"),
         reversed: true,
       },
     ]);
@@ -184,7 +184,7 @@ describe("report document", () => {
     expect(doc.subtitle).toBe("1 November 2026 to 30 November 2026");
     const identity = new Map(doc.identity.map((entry) => [entry.label, entry.value]));
     expect(identity.get("Days in period")).toBe("30");
-    expect(identity.get("Base currency")).toBe("UGX");
+    expect(identity.get("Base currency")).toBe("USD");
     expect(identity.get("Prepared by")).toBe("Kelly");
     expect(identity.get("Journal entries")).toBe("2");
     expect(doc.fileName).toBe("findesk-financial-report-2026-11-01-to-2026-11-30");
@@ -203,7 +203,7 @@ describe("report document", () => {
           date: "2026-11-12",
           change: "Deleted",
           transaction: "Sell USD 10,000",
-          amount: "UGX 400,000",
+          amount: "USD 400.00",
           reason: "Entered twice",
           by: "Kelly",
         },
@@ -215,7 +215,7 @@ describe("report document", () => {
       "2026-11-12",
       "Deleted",
       "Sell USD 10,000",
-      "UGX 400,000",
+      "USD 400.00",
       "Entered twice",
       "Kelly",
     ]);
@@ -229,8 +229,8 @@ describe("report document", () => {
     expect(labels).toContain("Net profit");
 
     const netProfit = statement?.rows.find((row) => row.cells[0]?.text === "Net profit");
-    expect(netProfit?.cells[2]?.text).toBe("220,000");
-    expect(netProfit?.cells[3]?.text).toBe("250,000");
+    expect(netProfit?.cells[2]?.text).toBe("220,000.00");
+    expect(netProfit?.cells[3]?.text).toBe("250,000.00");
     expect(netProfit?.cells[4]?.text).toBe("-12.0%");
   });
 
@@ -241,12 +241,12 @@ describe("report document", () => {
     expect(trial?.rows).toHaveLength(5);
     const total = trial?.rows[trial.rows.length - 1];
     expect(total?.strong).toBe(true);
-    expect(total?.cells[3]?.text).toBe("380,000");
-    expect(total?.cells[4]?.text).toBe("380,000");
+    expect(total?.cells[3]?.text).toBe("380,000.00");
+    expect(total?.cells[4]?.text).toBe("380,000.00");
 
     // A credit balance is shown as a credit, whatever the account's normal side.
     const income = trial?.rows.find((row) => row.cells[0]?.text === "4000");
-    expect(income?.cells[5]?.text).toBe("300,000");
+    expect(income?.cells[5]?.text).toBe("300,000.00");
     expect(income?.cells[6]?.text).toBe("Cr");
     const cash = trial?.rows.find((row) => row.cells[0]?.text === "1000");
     expect(cash?.cells[6]?.text).toBe("Dr");
@@ -256,8 +256,8 @@ describe("report document", () => {
     const doc = document();
     const cash = doc.sections.find((section) => section.id === "cash");
     expect(cash?.rows.map((row) => row.cells[0]?.text)).toEqual(["1000", "1100"]);
-    expect(cash?.rows[0]?.cells[4]?.text).toBe("300,000");
-    expect(cash?.rows[1]?.cells[4]?.text).toBe("-80,000");
+    expect(cash?.rows[0]?.cells[4]?.text).toBe("300,000.00");
+    expect(cash?.rows[1]?.cells[4]?.text).toBe("-80,000.00");
   });
 
   it("passes the arithmetic checks and says what was left out", () => {
@@ -269,8 +269,8 @@ describe("report document", () => {
             type: "sell",
             currency: "USD",
             foreignAmount: money(1_000n, "USD"),
-            ugxAmount: money(400_000n, "UGX"),
-            margin: money(20_000n, "UGX"),
+            ugxAmount: money(400_000n, "USD"),
+            margin: money(20_000n, "USD"),
           },
         ],
         new Set(["t1"]),
@@ -279,8 +279,8 @@ describe("report document", () => {
         {
           network: "mtn",
           type: "deposit",
-          amount: money(1_000n, "UGX"),
-          commission: money(100n, "UGX"),
+          amount: money(1_000n, "USD"),
+          commission: money(100n, "USD"),
           reversed: true,
         },
       ]),
@@ -289,7 +289,7 @@ describe("report document", () => {
     expect(doc.checks.every((check) => check.ok)).toBe(true);
     expect(doc.notes.join(" ")).toContain("1 corrected or deleted forex trade");
     expect(doc.notes.join(" ")).toContain("1 reversed mobile money transaction");
-    expect(doc.figures.find((figure) => figure.label === "Forex margin")?.value).toBe("UGX 0");
+    expect(doc.figures.find((figure) => figure.label === "Forex margin")?.value).toBe("USD 0.00");
   });
 
   it("says so when a section has no activity instead of showing zero lines as data", () => {

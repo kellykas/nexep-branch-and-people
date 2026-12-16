@@ -135,15 +135,15 @@ export function MomoDialog({
   const [commission, setCommission] = useState(
     initial ? (commissionPercentOf(initial.amount, initial.commission) ?? "") : "",
   );
-  // The amount can be typed in UGX or in a published foreign currency (USD by
-  // default); the commission is always a percentage of the UGX amount.
+  // The amount can be typed in USD or in a published foreign currency; the
+  // commission is always a percentage of the base currency amount.
   const [amountUnit, setAmountUnit] = useState<"ugx" | "foreign">(
     initial ? initialUnit : foreignRates.length > 0 ? "foreign" : "ugx",
   );
   const [foreignCode, setForeignCode] = useState(
     initial && initial.currency !== BASE_CURRENCY
       ? initial.currency
-      : (foreignRates.find((option) => option.code === "USD")?.code ?? foreignRates[0]?.code ?? ""),
+      : (foreignRates[0]?.code ?? ""),
   );
   const [branchId, setBranchId] = useState(initial?.branchId ?? branches[0]?.id ?? "");
   const [customerId, setCustomerId] = useState(initial?.customerId ?? NONE);
@@ -176,11 +176,11 @@ export function MomoDialog({
       position.currency === (amountUnit === "foreign" ? foreignCode : BASE_CURRENCY),
   );
   // A foreign amount is converted once, at the published buy rate, so the
-  // preview, the validation and the saved UGX amount all agree.
+  // preview, the validation and the saved base amount all agree.
   const parsedAmount =
     amountUnit === "foreign"
       ? foreignRate && amount.trim() !== ""
-        ? ugxValueOfForeign(amount, foreignRate.buyRate)
+        ? ugxValueOfForeign(amount, foreignRate.buyRate, foreignRate.code)
         : null
       : parseLedgerAmount(amount);
   const percentCommission =
@@ -197,7 +197,7 @@ export function MomoDialog({
     (type !== "withdrawal" || parsedCommission.minor < parsedAmount.minor);
   const cashMovement = showPreview ? momoCashMovement(type, parsedAmount, parsedCommission) : null;
   // A foreign amount is shown back in the currency the customer paid, so the
-  // preview and the receipt never present a USD deposit as shillings.
+  // preview and the receipt never present a foreign deposit in the base currency.
   const foreignAmounts =
     amountUnit === "foreign" && foreignRate && parsedAmount && parsedCommission
       ? momoForeignAmounts({
@@ -337,7 +337,7 @@ export function MomoDialog({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="momo-amount">
-                  Amount ({amountUnit === "foreign" ? (foreignRate?.code ?? "USD") : BASE_CURRENCY})
+                  Amount ({amountUnit === "foreign" ? (foreignRate?.code ?? "foreign") : BASE_CURRENCY})
                 </Label>
                 {foreignRates.length > 0 && (
                   <div className="flex gap-1" role="group" aria-label="Amount currency">

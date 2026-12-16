@@ -6,7 +6,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/services/backend-client";
 import { listStaff } from "@/services/staff.service";
 import { formatMoney, parseMoney } from "@/domain/money";
-import type { CurrencyCode } from "@/domain/currency";
+import { BASE_CURRENCY, type CurrencyCode } from "@/domain/currency";
 
 export interface AuditEvent {
   id: number;
@@ -137,11 +137,11 @@ function describeMomo(tx: MomoTxRef | undefined): {
   amount: string;
 } {
   if (!tx) return { description: "Mobile money transaction", transactionDate: null, amount: "—" };
-  const foreign = tx.currency !== "UGX";
+  const foreign = tx.currency !== BASE_CURRENCY;
   const amount =
     foreign && tx.foreign_amount !== null
       ? formatAmount(tx.foreign_amount, tx.currency)
-      : formatAmount(tx.amount, "UGX");
+      : formatAmount(tx.amount, BASE_CURRENCY);
   const ref = tx.customer_ref ? ` · ${tx.customer_ref}` : "";
   return {
     description: `${tx.network} ${tx.type}${ref}`,
@@ -250,7 +250,7 @@ export async function listCorrectionsAndDeletions(limit = 200): Promise<Correcti
       occurredAt: c.cancelled_at,
       transactionDate: null,
       description: `${c.network} withdrawal${c.customer_ref ? ` · ${c.customer_ref}` : ""}`,
-      amount: formatAmount(c.amount, "UGX"),
+      amount: formatAmount(c.amount, BASE_CURRENCY),
       reason: c.cancel_reason,
       actorName: actor(c.cancelled_by),
     })),

@@ -3,7 +3,7 @@ import { money, type Money } from "@/domain/money";
 import type { JournalEntry, LedgerAccountBalance } from "./ledger.service";
 import { buildDashboardSnapshot } from "./dashboard.service";
 
-const ugx = (minor: number | bigint): Money => money(BigInt(minor), "UGX");
+const ugx = (minor: number | bigint): Money => money(BigInt(minor), "USD");
 
 const account = (overrides: Partial<LedgerAccountBalance>): LedgerAccountBalance => ({
   accountId: "a1",

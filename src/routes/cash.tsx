@@ -9,7 +9,7 @@ import { t } from "@/domain/i18n";
 import { AccessDenied, DataTable, PageHeader, SectionCard, StatCard } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies } from "@/domain/currency";
+import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
 import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import { formatMoney, type Money } from "@/domain/money";
 import { can } from "@/domain/access";
@@ -86,8 +86,8 @@ function Cash() {
   // USD is the principal float currency, so it leads the list.
   const currencyOptions = useMemo(() => {
     const names = new Map<string, string>([
-      [PRINCIPAL_CURRENCY, "US Dollar"],
-      [BASE_CURRENCY, "Ugandan Shilling"],
+      [PRINCIPAL_CURRENCY, getCurrency(PRINCIPAL_CURRENCY).name],
+      [BASE_CURRENCY, getCurrency(BASE_CURRENCY).name],
       ...activeCurrencies(fxCurrencies.data ?? []).map(
         (currency) => [currency.code, currency.name] as const,
       ),
@@ -102,7 +102,7 @@ function Cash() {
     return rates;
   }, [fxRates.data]);
   // Float balances keyed by network, float type and currency. The ledger is in
-  // UGX, so a foreign float is shown back in its own currency at today's rate.
+  // the base currency, so a foreign float is shown back in its own currency at today's rate.
   const floatBalances = useMemo(() => {
     const balancesByCode = new Map(
       (balances.data ?? []).map((account) => [account.code, account.balance]),

@@ -13,7 +13,7 @@ describe("recording an expense", () => {
       <ExpenseDialog branches={branches} open saving={false} onOpenChange={noop} onSave={onSave} />,
     );
 
-    fireEvent.change(screen.getByLabelText("Amount (UGX)"), { target: { value: "150000" } });
+    fireEvent.change(screen.getByLabelText("Amount (USD)"), { target: { value: "1500.00" } });
     fireEvent.change(screen.getByLabelText("Description"), {
       target: { value: "October electricity bill" },
     });
@@ -71,7 +71,7 @@ describe("recording an expense", () => {
       amount: "",
     });
 
-    fireEvent.change(screen.getByLabelText("Amount (UGX)"), { target: { value: "80000" } });
+    fireEvent.change(screen.getByLabelText("Amount (USD)"), { target: { value: "800.00" } });
     fireEvent.click(screen.getByRole("button", { name: "Record expense" }));
 
     expect(onSave.mock.calls[0]![0].category).toBe("transport");

@@ -46,7 +46,7 @@ interface NetworkOption {
 }
 
 /**
- * Holds a UGX withdrawal until the customer comes to collect it. Nothing is
+ * Holds a base currency withdrawal until the customer comes to collect it. Nothing is
  * posted now: the float and cash move only when the collection is confirmed.
  */
 export function HoldWithdrawalDialog({
@@ -169,13 +169,13 @@ export function HoldWithdrawalDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="hold-amount">Amount in UGX</Label>
+              <Label htmlFor="hold-amount">Amount in {BASE_CURRENCY}</Label>
               <Input
                 id="hold-amount"
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                placeholder="100000"
+                placeholder="100.00"
               />
             </div>
             <div className="space-y-1.5">

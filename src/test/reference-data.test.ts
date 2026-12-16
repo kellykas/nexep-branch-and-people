@@ -70,8 +70,8 @@ describe("forex currencies", () => {
 
   it("refuses the base currency and malformed codes", () => {
     const base = fxCurrencySchema.safeParse({
-      code: "UGX",
-      name: "Shilling",
+      code: "USD",
+      name: "Dollar",
       active: true,
       sortOrder: 1,
     });

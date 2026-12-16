@@ -15,7 +15,7 @@ function record(overrides: Partial<ExpenseRecord> = {}): ExpenseRecord {
     expenseDate: "2026-10-05",
     category: "utilities",
     description: "Electricity",
-    amount: money(100_000n, "UGX"),
+    amount: money(100_000n, "USD"),
     paidFrom: "cash",
     branchId: "branch-1",
     reference: "",
@@ -101,9 +101,9 @@ describe("expense schema", () => {
 describe("expense summary", () => {
   it("totals by category and payment source, largest first", () => {
     const summary = buildExpenseSummary([
-      record({ category: "utilities", amount: money(80_000n, "UGX") }),
-      record({ category: "rent", amount: money(1_200_000n, "UGX"), paidFrom: "bank" }),
-      record({ category: "utilities", amount: money(20_000n, "UGX") }),
+      record({ category: "utilities", amount: money(80_000n, "USD") }),
+      record({ category: "rent", amount: money(1_200_000n, "USD"), paidFrom: "bank" }),
+      record({ category: "utilities", amount: money(20_000n, "USD") }),
     ]);
 
     expect(summary.count).toBe(3);
@@ -112,8 +112,8 @@ describe("expense summary", () => {
     expect(summary.byCategory.map((row) => row.category)).toEqual(["rent", "utilities"]);
     expect(summary.byCategory[1]?.total.minor).toBe(100_000n);
     expect(summary.bySource).toEqual([
-      { source: "cash", label: "Cash on hand", total: money(100_000n, "UGX") },
-      { source: "bank", label: "Bank account", total: money(1_200_000n, "UGX") },
+      { source: "cash", label: "Cash on hand", total: money(100_000n, "USD") },
+      { source: "bank", label: "Bank account", total: money(1_200_000n, "USD") },
     ]);
   });
 

@@ -6,6 +6,7 @@
  * schemas only turn a mistyped form into a clear message before the round trip.
  */
 import { z } from "zod";
+import { BASE_CURRENCY } from "./currency";
 
 /** Lowercase slug: it is stored on every transaction, so keep it boring. */
 export const momoNetworkSchema = z.object({
@@ -40,7 +41,10 @@ export const fxCurrencySchema = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{3}$/, "Use a three letter code, e.g. AED")
-    .refine((code) => code !== "UGX", "UGX is the base currency and is not traded against itself"),
+    .refine(
+      (code) => code !== BASE_CURRENCY,
+      `${BASE_CURRENCY} is the base currency and is not traded against itself`,
+    ),
   name: z
     .string()
     .trim()

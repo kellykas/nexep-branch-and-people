@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { PRINCIPAL_CURRENCY } from "@/domain/currency";
+import { BASE_CURRENCY, PRINCIPAL_CURRENCY, getCurrency } from "@/domain/currency";
 import { formatMoney, money, toDecimalString, type Money } from "@/domain/money";
 import { NETWORK_FLOAT_TYPES, parseAmount, type NetworkFloatType } from "@/domain/momoFloat";
 
@@ -78,7 +78,7 @@ export function FundFloatDialog({
   saving: boolean;
   /** Current float balance for the chosen network, float type and currency, when known. */
   balance: (network: string, floatType: NetworkFloatType, currency: string) => Money | null;
-  /** Whether the currency has a published buy rate; UGX needs none. */
+  /** Whether the currency has a published buy rate; the base currency needs none. */
   hasRate: (currency: string) => boolean;
   /** Opens the publish rate dialog for the currency. Omit when the viewer cannot publish rates. */
   onPublishRate?: ((currency: string) => void) | undefined;
@@ -96,9 +96,9 @@ export function FundFloatDialog({
 
   const typed = amount.trim();
   const parsed = typed !== "" && /^\d*\.?\d*$/.test(typed) ? parseAmount(typed, currency) : null;
-  // A foreign float is valued in UGX at the published buy rate, so without one
-  // the database refuses the posting. Say so here rather than after the save.
-  const missingRate = currency !== "UGX" && !hasRate(currency);
+  // A foreign float is valued in the base currency at the published buy rate, so
+  // without one the database refuses the posting. Say so here rather than after the save.
+  const missingRate = currency !== BASE_CURRENCY && !hasRate(currency);
   const current = balance(network, floatType, currency);
   const after =
     parsed && parsed.minor > 0n ? money((current?.minor ?? 0n) + parsed.minor, currency) : null;
@@ -159,7 +159,7 @@ export function FundFloatDialog({
             >
               <p className="font-medium">No published rate for {currency}</p>
               <p className="mt-1">
-                A {currency} float is valued in UGX at the day&apos;s buy rate. Until a {currency}{" "}
+                A {currency} float is valued in {BASE_CURRENCY} at the day&apos;s buy rate. Until a {currency}{" "}
                 rate is published this money cannot be posted, so it cannot be added yet.
               </p>
               {onPublishRate && (
@@ -234,7 +234,7 @@ export function FundFloatDialog({
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
-              placeholder={currency === "UGX" ? "2000000" : "100.00"}
+              placeholder={getCurrency(currency).decimals === 0 ? "2000000" : "100.00"}
               required
             />
           </div>

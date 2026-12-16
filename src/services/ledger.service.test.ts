@@ -13,13 +13,13 @@ import {
 const balanceRow = (overrides: Partial<AccountBalanceRow> = {}): AccountBalanceRow => ({
   account_id: "a1",
   code: "1000",
-  name: "Cash on hand — UGX",
+  name: "Cash on hand — USD",
   type: "asset",
   normal_balance: "debit",
   active: true,
-  total_debit: "500000.00",
+  total_debit: "5000.00",
   total_credit: "0.00",
-  balance: "500000.00",
+  balance: "5000.00",
   ...overrides,
 });
 
@@ -42,7 +42,7 @@ const line = (overrides: Partial<JournalLineRow> = {}): JournalLineRow => ({
   account_id: "a1",
   branch_id: null,
   side: "debit",
-  amount: "500000.00",
+  amount: "5000.00",
   memo: "",
   ...overrides,
 });
@@ -83,8 +83,8 @@ describe("toTrialBalance", () => {
           type: "income",
           normal_balance: "credit",
           total_debit: "0.00",
-          total_credit: "500000.00",
-          balance: "500000.00",
+          total_credit: "5000.00",
+          balance: "5000.00",
         }),
       ]),
     );
@@ -122,8 +122,8 @@ describe("mapJournalEntries", () => {
   });
 
   it("keeps per-line amounts as money", () => {
-    const [mapped] = mapJournalEntries([entry()], [line({ amount: "1250000" })]);
-    expect(mapped?.lines[0]?.amount).toEqual(money(1_250_000n, "UGX"));
+    const [mapped] = mapJournalEntries([entry()], [line({ amount: "12500.00" })]);
+    expect(mapped?.lines[0]?.amount).toEqual(money(1_250_000n, "USD"));
   });
 });
 

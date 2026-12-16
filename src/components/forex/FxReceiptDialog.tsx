@@ -11,6 +11,7 @@ import { ReceiptPaperPicker } from "@/components/receipts/ReceiptPaperPicker";
 import { ReceiptQrCode } from "@/components/receipts/ReceiptQrCode";
 import { receiptLink } from "@/services/public-receipt.service";
 import { Button } from "@/components/ui/button";
+import { BASE_CURRENCY } from "@/domain/currency";
 import { formatMoney } from "@/domain/money";
 import { receiptPageStyle, receiptSheetStyle, type ReceiptPaper } from "@/domain/receiptPaper";
 import { useReceiptPaper } from "@/hooks/use-receipt-paper";
@@ -85,13 +86,13 @@ export function ReceiptSheet({
       <Row label={title} value={`${FX_TYPE_LABELS[trade.type]} ${trade.currency}`} />
       <Row label="Currency" value={`${trade.currency} · ${fxCurrencyLabel(trade.currency)}`} />
       <Row label="Foreign amount" value={formatMoney(trade.foreignAmount)} />
-      <Row label="Rate (UGX)" value={formatRate(trade.rate)} />
+      <Row label={`Rate (${BASE_CURRENCY})`} value={formatRate(trade.rate)} />
       <Row label="Settlement" value={FX_SETTLEMENT_LABELS[trade.settlement]} />
 
       <div className="my-2 border-t border-dashed" />
 
       <Row
-        label={trade.type === "buy" ? "UGX paid out" : "UGX received"}
+        label={trade.type === "buy" ? `${BASE_CURRENCY} paid out` : `${BASE_CURRENCY} received`}
         value={formatMoney(trade.ugxAmount)}
         strong
       />

@@ -182,13 +182,13 @@ export function ExpenseDialog({
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="expense-amount">Amount (UGX)</Label>
+              <Label htmlFor="expense-amount">Amount (USD)</Label>
               <Input
                 id="expense-amount"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 inputMode="decimal"
-                placeholder="150000"
+                placeholder="150.00"
                 required
               />
             </div>

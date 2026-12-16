@@ -4,23 +4,22 @@
  * A transfer is not a trade: no rate applies, no margin is earned and the
  * company total does not change. The database posts it as one journal entry
  * that debits the destination branch and credits the source branch on the same
- * account (1010 for foreign currency, 1000 for UGX cash), so this module only
+ * account (1010 for foreign currency, 1000 for base cash), so this module only
  * holds the vocabulary, validation and error translation.
  */
 import { z } from "zod";
-import { getCurrency } from "./currency";
+import { BASE_CURRENCY, getCurrency } from "./currency";
 import { FX_CURRENCIES, FX_CURRENCY_LABELS } from "./forex";
 import { money, type Money } from "./money";
 
-/** UGX cash moves between branches too, so it leads the list. */
-export const TRANSFER_CURRENCIES = ["UGX", ...FX_CURRENCIES] as const;
+/** Base cash moves between branches too, so it leads the list. */
+export const TRANSFER_CURRENCIES = [BASE_CURRENCY, ...FX_CURRENCIES] as const;
 
 export type TransferCurrency = (typeof TRANSFER_CURRENCIES)[number];
 
 // Currencies are company-managed, so the label map cannot be exhaustive; the
 // built-in forex labels still cover the seeded ones.
 export const TRANSFER_CURRENCY_LABELS: Record<string, string> = {
-  UGX: "Uganda Shilling",
   ...FX_CURRENCY_LABELS,
 };
 
@@ -42,7 +41,7 @@ export function isTransferCurrency(value: string): value is TransferCurrency {
   return CURRENCY_SET.has(value);
 }
 
-/** Parse an amount for the chosen currency: 0 decimals for UGX, 2 otherwise. */
+/** Parse an amount for the chosen currency using its decimal places. */
 export function parseTransferAmount(value: string, currency: TransferCurrency): Money | null {
   const cleaned = value.trim().replace(/,/g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;

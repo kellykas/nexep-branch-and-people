@@ -2,12 +2,12 @@
  * Forex bureau vocabulary and preview arithmetic.
  *
  * The database is the authority: record_fx_transaction() re-reads the latest
- * published rate, recomputes the UGX amounts in NUMERIC and rejects a stale
- * rate or an unbalanced entry. The helpers here only let the interface show the
+ * published rate, recomputes the base currency amounts in NUMERIC and rejects
+ * a stale rate or an unbalanced entry. The helpers here only let the interface show the
  * same numbers before a round trip, using bigint arithmetic (never floats).
  */
 import { z } from "zod";
-import { BASECURRENCY } from "./currency";
+import { BASECURRENCY, BASE_CURRENCY, getCurrency } from "./currency";
 import { money, toDecimalString, type Money } from "./money";
 
 /**
@@ -15,16 +15,18 @@ import { money, toDecimalString, type Money } from "./money";
  * currency is any three letter code the database accepts. This list is only the
  * seed set, kept so features that need a starting point still compile.
  */
-export const FX_CURRENCIES = ["USD", "EUR", "GBP", "KES"] as const;
+export const FX_CURRENCIES = ["UGX", "EUR", "GBP", "KES", "CDF"] as const;
 
 export type FxCurrency = string;
 
 /** Built-in names for the seeded currencies; unlisted codes fall back to the code. */
 export const FX_CURRENCY_LABELS: Record<string, string> = {
   USD: "US Dollar",
+  UGX: "Ugandan Shilling",
   EUR: "Euro",
   GBP: "Pound Sterling",
   KES: "Kenyan Shilling",
+  CDF: "Congolese Franc",
 };
 
 /** Display name for a currency, falling back to the code itself. */
@@ -46,7 +48,10 @@ const currencyCodeField = z
   .trim()
   .toUpperCase()
   .regex(CURRENCY_CODE, "Choose a valid three letter currency")
-  .refine((code) => code !== "UGX", "UGX is the base currency and is not traded");
+  .refine(
+    (code) => code !== BASE_CURRENCY,
+    `${BASE_CURRENCY} is the base currency and is not traded`,
+  );
 
 export const FX_TYPES = ["buy", "sell"] as const;
 
@@ -90,13 +95,18 @@ export function isValidRate(value: string): boolean {
   return RATE_PATTERN.test(value.trim()) && Number(value) > 0;
 }
 
-/** Foreign amounts carry the currency's two decimals; UGX amounts are whole. */
-export function parseForeignAmount(value: string): bigint | null {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim().replace(/,/g, ""));
+/** Parse an amount in the currency's minor units (for example cents, or whole UGX). */
+export function parseForeignAmount(value: string, currency = "EUR"): bigint | null {
+  const decimals = getCurrency(currency).decimals;
+  const pattern =
+    decimals === 0
+      ? /^(\d+)$/
+      : new RegExp(`^(\\d+)(?:\\.(\\d{1,${decimals}}))?$`);
+  const match = pattern.exec(value.trim().replace(/,/g, ""));
   if (!match) return null;
   const whole = BigInt(match[1] ?? "0");
-  const fraction = (match[2] ?? "").padEnd(2, "0");
-  return whole * 100n + BigInt(fraction);
+  const fraction = (match[2] ?? "").padEnd(decimals, "0");
+  return whole * 10n ** BigInt(decimals) + BigInt(fraction || "0");
 }
 
 function rateMicros(value: string): bigint | null {
@@ -110,6 +120,24 @@ function roundDivide(n: bigint, d: bigint): bigint {
   return (n + d / 2n) / d;
 }
 
+const BASE_DECIMALS = getCurrency(BASE_CURRENCY).decimals;
+
+/** Base currency minor units for a foreign amount, rounded half-up. */
+function baseMinorFromForeign(foreignMinor: bigint, micros: bigint, currency: string): bigint {
+  const diff = BASE_DECIMALS - getCurrency(currency).decimals;
+  if (diff >= 0) {
+    return roundDivide(foreignMinor * micros * 10n ** BigInt(diff), 1_000_000n);
+  }
+  return roundDivide(foreignMinor * micros, 1_000_000n * 10n ** BigInt(-diff));
+}
+
+/** Foreign currency minor units for a base amount, rounded half-up. */
+function foreignMinorFromBase(baseMinor: bigint, micros: bigint, currency: string): bigint {
+  const diff = 6 + getCurrency(currency).decimals - BASE_DECIMALS;
+  if (diff >= 0) return roundDivide(baseMinor * 10n ** BigInt(diff), micros);
+  return roundDivide(baseMinor, micros * 10n ** BigInt(-diff));
+}
+
 export interface FxTradePreview {
   ugx: Money;
   cost: Money;
@@ -121,8 +149,8 @@ export function zeroUgx(): Money {
 }
 
 /**
- * Mirrors record_fx_transaction(): a buy pays UGX at the buy rate for currency
- * inventory (no margin), a sell receives UGX at the sell rate and books the
+ * Mirrors record_fx_transaction(): a buy pays base currency at the buy rate for
+ * currency inventory (no margin), a sell receives base currency at the sell rate and books the
  * difference against the cost rate as margin.
  */
 export function previewTrade(input: {
@@ -130,15 +158,17 @@ export function previewTrade(input: {
   foreignAmount: string;
   buyRate: string;
   sellRate: string;
+  currency?: string;
 }): FxTradePreview | null {
-  const foreign = parseForeignAmount(input.foreignAmount);
+  const currency = input.currency ?? "EUR";
+  const foreign = parseForeignAmount(input.foreignAmount, currency);
   const buy = rateMicros(input.buyRate);
   const sell = rateMicros(input.sellRate);
   if (foreign === null || foreign <= 0n || buy === null || sell === null) return null;
 
   const tradeRate = input.type === "buy" ? buy : sell;
-  const ugxMinor = roundDivide(foreign * tradeRate, 100_000_000n);
-  const costMinor = roundDivide(foreign * buy, 100_000_000n);
+  const ugxMinor = baseMinorFromForeign(foreign, tradeRate, currency);
+  const costMinor = baseMinorFromForeign(foreign, buy, currency);
 
   return {
     ugx: money(ugxMinor, BASECURRENCY),
@@ -148,31 +178,35 @@ export function previewTrade(input: {
 }
 
 /**
- * UGX value of a foreign amount at one published rate, rounded half-up to the
- * shilling. Used for a commission the customer pays in another currency: the
+ * Base currency value of a foreign amount at one published rate, rounded
+ * half-up to the base's minor unit. Used for a commission the customer pays in another currency: the
  * buy rate values currency held, so it is the rate that matches the ledger.
  */
-export function ugxValueOfForeign(foreignAmount: string, rate: string): Money | null {
-  const foreign = parseForeignAmount(foreignAmount);
+export function ugxValueOfForeign(
+  foreignAmount: string,
+  rate: string,
+  currency = "EUR",
+): Money | null {
+  const foreign = parseForeignAmount(foreignAmount, currency);
   const micros = rateMicros(rate);
   if (foreign === null || micros === null) return null;
-  return money(roundDivide(foreign * micros, 100_000_000n), BASECURRENCY);
+  return money(baseMinorFromForeign(foreign, micros, currency), BASECURRENCY);
 }
 
 /**
- * The currency amount a UGX value represents at one published rate, rounded
- * half-up to the currency's minor unit. The inverse of ugxValueOfForeign(), so
+ * The currency amount a base currency value represents at one published rate,
+ * rounded half-up to the currency's minor unit. The inverse of ugxValueOfForeign(), so
  * a ledger amount can be shown in the currency the customer actually paid.
  */
 export function foreignValueOfUgx(ugx: Money, rate: string, currency: string): Money | null {
   const micros = rateMicros(rate);
   if (micros === null) return null;
-  return money(roundDivide(ugx.minor * 100_000_000n, micros), currency);
+  return money(foreignMinorFromBase(ugx.minor, micros, currency), currency);
 }
 
 /**
- * The published rate that prices this side of a trade: a buy pays UGX at the
- * buy rate, a sell receives UGX at the sell rate. record_fx_transaction()
+ * The published rate that prices this side of a trade: a buy pays base
+ * currency at the buy rate, a sell receives base currency at the sell rate. record_fx_transaction()
  * rejects a trade priced off the other side, so this is the rate to send.
  */
 export function tradeRateFor(type: FxType, rate: { buyRate: string; sellRate: string }): string {

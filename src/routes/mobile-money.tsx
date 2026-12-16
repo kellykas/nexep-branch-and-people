@@ -30,7 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney, money, type Money } from "@/domain/money";
-import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies } from "@/domain/currency";
+import { BASE_CURRENCY, PRINCIPAL_CURRENCY, compareCurrencies, getCurrency } from "@/domain/currency";
 import { foreignValueOfUgx, type FxRateInput } from "@/domain/forex";
 import {
   MOMO_TYPE_LABELS,
@@ -235,12 +235,12 @@ function MobileMoney() {
     () => new Map(staffOptions.map((member) => [member.id, member.name])),
     [staffOptions],
   );
-  // USD is the principal float currency, so it is listed before UGX and the
-  // frank even though the ledger itself is kept in UGX.
+  // USD is the base and principal float currency, so it is listed first,
+  // followed by UGX, the franc and the other managed currencies.
   const floatCurrencies = useMemo(() => {
     const names = new Map<string, string>([
-      [PRINCIPAL_CURRENCY, "US Dollar"],
-      [BASE_CURRENCY, "Ugandan Shilling"],
+      [PRINCIPAL_CURRENCY, getCurrency(PRINCIPAL_CURRENCY).name],
+      [BASE_CURRENCY, getCurrency(BASE_CURRENCY).name],
       ...activeCurrencies(fxCurrencies.data ?? []).map(
         (currency) => [currency.code, currency.name] as const,
       ),
@@ -1142,9 +1142,9 @@ function MobileMoney() {
               />
             )}
             <p className="px-5 pb-4 text-xs text-muted-foreground">
-              Every float is posted in the ledger at its UGX value, so a USD (or other foreign)
-              float is shown back in its own currency at today&apos;s published buy rate, with the
-              UGX value beside it.
+              Every float is posted in the ledger at its {BASE_CURRENCY} value, so a foreign
+              (for example UGX) float is shown back in its own currency at today&apos;s published buy
+              rate, with the {BASE_CURRENCY} value beside it.
             </p>
           </SectionCard>
         </div>

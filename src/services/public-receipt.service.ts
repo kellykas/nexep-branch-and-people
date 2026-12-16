@@ -1,4 +1,5 @@
 import { supabase } from "@/services/backend-client";
+import { BASE_CURRENCY } from "@/domain/currency";
 import { parseMoney } from "@/domain/money";
 import { RECEIPT_FORMATS, type CompanySettings, type ReceiptFormat } from "@/domain/settings";
 import { toMoney } from "./ledger.service";
@@ -14,9 +15,9 @@ export interface MomoReceiptData {
   type: MomoType;
   amount: Money;
   commission: Money;
-  /** The currency the customer paid; UGX unless a foreign deposit. */
+  /** The currency the customer paid; the base currency unless a foreign deposit. */
   currency?: string;
-  /** The buy rate that valued the foreign amount, or null for UGX. */
+  /** The buy rate that valued the foreign amount, or null for base currency. */
   rate?: string | null;
   entryDate: string;
   customer: string;
@@ -71,7 +72,7 @@ function companyFromRow(row: Row): CompanySettings {
     appName: "FinDesk",
     logoUrl: "",
     themePrimary: "",
-    baseCurrency: "UGX",
+    baseCurrency: BASE_CURRENCY,
     currencyCodes: [],
     receiptFormat: formatFrom(str(row["receiptFormat"])),
     receiptFooter: str(row["receiptFooter"]),

@@ -26,19 +26,19 @@ export function getCurrency(code: CurrencyCode): CurrencyInfo {
   return BY_CODE.get(code) ?? { code, name: code, decimals: 2 };
 }
 
-export const BASE_CURRENCY: CurrencyCode = "UGX";
+export const BASE_CURRENCY: CurrencyCode = "USD";
 export const BASECURRENCY: CurrencyCode = BASE_CURRENCY;
 
 /**
  * The currency network floats are stated in first. Every float is still valued
- * in UGX in the ledger; USD is only the one the business thinks in.
+ * in the base currency in the ledger; USD is also the one the business thinks in.
  */
 export const PRINCIPAL_CURRENCY: CurrencyCode = "USD";
 
-/** USD first, then the UGX ledger base, then the franc, then anything else. */
+/** The ledger base first, then the principal currency, then the franc, then anything else. */
 export function currencyRank(code: string): number {
-  if (code === PRINCIPAL_CURRENCY) return 0;
-  if (code === BASE_CURRENCY) return 1;
+  if (code === BASE_CURRENCY) return 0;
+  if (code === PRINCIPAL_CURRENCY) return 1;
   if (code === "CDF") return 2;
   return 3;
 }

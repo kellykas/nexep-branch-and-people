@@ -730,7 +730,7 @@ function Reports() {
               <SectionCard title={t("Forex operations")}>
                 <div className="divide-y text-sm">
                   <SummaryLine label="Trades" value={String(forexSummary.trades)} />
-                  <SummaryLine label="UGX turnover" value={formatMoney(forexSummary.turnover)} />
+                  <SummaryLine label={`${BASE_CURRENCY} turnover`} value={formatMoney(forexSummary.turnover)} />
                   <SummaryLine label="Margin earned" value={formatMoney(forexSummary.margin)} />
                   {forexSummary.excluded > 0 && (
                     <p className="px-4 py-3 text-xs text-muted-foreground">

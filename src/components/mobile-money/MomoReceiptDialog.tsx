@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BASE_CURRENCY } from "@/domain/currency";
 import { formatMoney, type Money } from "@/domain/money";
 import { receiptPageStyle, receiptSheetStyle, type ReceiptPaper } from "@/domain/receiptPaper";
 import { useReceiptPaper } from "@/hooks/use-receipt-paper";
@@ -58,10 +59,10 @@ export function ReceiptSheet({
   className?: string;
 }) {
   const cash = momoCashMovement(receipt.type, receipt.amount, receipt.commission);
-  // A transaction paid in a foreign currency prints in that currency: the UGX
+  // A transaction paid in a foreign currency prints in that currency: the base
   // figure is the ledger's valuation, not what the customer handed over.
   const foreign =
-    receipt.currency && receipt.currency !== "UGX" && receipt.rate
+    receipt.currency && receipt.currency !== BASE_CURRENCY && receipt.rate
       ? momoForeignAmounts({
           type: receipt.type,
           amount: receipt.amount,

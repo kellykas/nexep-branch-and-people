@@ -41,7 +41,7 @@ export const MOMO_TYPE_LABELS: Record<MomoType, string> = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A UGX amount for the ledger. A foreign deposit's UGX value is its buy-rate equivalent. */
+/** A base currency amount for the ledger. A foreign deposit's base value is its buy-rate equivalent. */
 function amountField(message: string, allowZero: boolean) {
   return z
     .string()
@@ -100,9 +100,9 @@ export const momoSchema = z
 export type MomoInput = z.infer<typeof momoSchema>;
 
 /**
- * A withdrawal paid partly in UGX and partly in a foreign currency, recorded as
- * one transaction. The commission is charged once, on the total UGX value, and
- * is taken from the UGX leg.
+ * A withdrawal paid partly in base currency and partly in a foreign currency,
+ * recorded as one transaction. The commission is charged once, on the total
+ * base value, and is taken from the base leg.
  */
 export const momoSplitSchema = z
   .object({
@@ -117,7 +117,7 @@ export const momoSplitSchema = z
       .regex(/^[A-Z]{3}$/, "Choose a foreign currency")
       .refine((value) => value !== BASE_CURRENCY, "Choose a foreign currency"),
     foreignAmount: z.string().trim(),
-    ugxAmount: amountField("Enter a UGX amount greater than zero", false),
+    ugxAmount: amountField("Enter a USD amount greater than zero", false),
     commission: amountField("Enter a valid commission (0 or more)", true),
     branchId: z.string().min(1, "Select a branch"),
     customerId: z
@@ -139,12 +139,12 @@ export const momoSplitSchema = z
     (data) =>
       (parseLedgerAmount(data.ugxAmount)?.minor ?? 0n) >
       (parseLedgerAmount(data.commission)?.minor ?? 0n),
-    { message: "Commission must be less than the UGX amount", path: ["commission"] },
+    { message: "Commission must be less than the USD amount", path: ["commission"] },
   );
 export type MomoSplitInput = z.infer<typeof momoSplitSchema>;
 
 /**
- * A withdrawal held for later collection. It is UGX only and posts nothing until
+ * A withdrawal held for later collection. It is base currency only and posts nothing until
  * the customer collects the cash; the date is when it is collected.
  */
 export const momoPendingSchema = z
@@ -202,7 +202,7 @@ export interface MomoForeignAmounts {
 }
 
 /**
- * The same deposit or withdrawal in a foreign currency, restored from the UGX
+ * The same deposit or withdrawal in a foreign currency, restored from the base
  * ledger values at the transaction's rate. Screens and receipts show these so a
  * USD deposit is never presented as if the customer paid shillings.
  */

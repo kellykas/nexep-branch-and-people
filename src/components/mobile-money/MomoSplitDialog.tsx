@@ -66,9 +66,10 @@ interface Props {
 }
 
 /**
- * A withdrawal paid partly in UGX and partly in a foreign currency, recorded as
- * one transaction. The commission is one percentage of the total UGX value and
- * is taken from the UGX leg; each float is debited for what it paid out.
+ * A withdrawal paid partly in the base currency and partly in a foreign
+ * currency, recorded as one transaction. The commission is one percentage of
+ * the total base value and is taken from the base leg; each float is debited
+ * for what it paid out.
  */
 export function MomoSplitDialog({
   branches,
@@ -82,7 +83,7 @@ export function MomoSplitDialog({
 }: Props) {
   const [network, setNetwork] = useState(networks[0]?.code ?? "");
   const [foreignCode, setForeignCode] = useState(
-    foreignRates.find((option) => option.code === "USD")?.code ?? foreignRates[0]?.code ?? "",
+    foreignRates[0]?.code ?? "",
   );
   const [foreignAmount, setForeignAmount] = useState("");
   const [ugxAmount, setUgxAmount] = useState("");
@@ -99,12 +100,10 @@ export function MomoSplitDialog({
   useEffect(() => {
     if (!branchId && branches[0]) setBranchId(branches[0].id);
   }, [branches, branchId]);
-  // Published rates also load asynchronously; default to USD once they arrive.
+  // Published rates also load asynchronously; default to the first once they arrive.
   useEffect(() => {
     if (foreignRates.some((option) => option.code === foreignCode)) return;
-    setForeignCode(
-      foreignRates.find((option) => option.code === "USD")?.code ?? foreignRates[0]?.code ?? "",
-    );
+    setForeignCode(foreignRates[0]?.code ?? "");
   }, [foreignRates, foreignCode]);
   useEffect(() => {
     if (!networks.some((option) => option.code === network)) {
@@ -114,10 +113,10 @@ export function MomoSplitDialog({
 
   const foreignRate = foreignRates.find((option) => option.code === foreignCode);
   // The foreign leg is valued once, at the published buy rate, exactly as the
-  // database does, so the preview and the saved UGX amounts agree.
+  // database does, so the preview and the saved base amounts agree.
   const foreignUgx =
     foreignRate && foreignAmount.trim() !== ""
-      ? ugxValueOfForeign(foreignAmount, foreignRate.buyRate)
+      ? ugxValueOfForeign(foreignAmount, foreignRate.buyRate, foreignRate.code)
       : null;
   const ugxLeg = parseLedgerAmount(ugxAmount);
   const totalUgx = ugxLeg && foreignUgx ? money(ugxLeg.minor + foreignUgx.minor, BASE_CURRENCY) : null;
@@ -135,7 +134,7 @@ export function MomoSplitDialog({
       return;
     }
     if (commissionAmount && totalUgx && commissionAmount.minor >= totalUgx.minor) {
-      setError("The commission must be less than the total UGX value.");
+      setError("The commission must be less than the total USD value.");
       return;
     }
     const commissionValue =
@@ -188,10 +187,10 @@ export function MomoSplitDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Split withdrawal in UGX and USD</DialogTitle>
+            <DialogTitle>Split withdrawal in two currencies</DialogTitle>
             <DialogDescription>
               One transaction. Each float is debited for what it pays out, and the commission is
-              charged once on the total UGX value.
+              charged once on the total {BASE_CURRENCY} value.
             </DialogDescription>
           </DialogHeader>
 
@@ -254,13 +253,13 @@ export function MomoSplitDialog({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="split-ugx-amount">Paid in UGX</Label>
+              <Label htmlFor="split-ugx-amount">Paid in {BASE_CURRENCY}</Label>
               <Input
                 id="split-ugx-amount"
                 inputMode="decimal"
                 value={ugxAmount}
                 onChange={(event) => setUgxAmount(event.target.value)}
-                placeholder="100000"
+                placeholder="100.00"
               />
             </div>
           </div>
@@ -290,12 +289,12 @@ export function MomoSplitDialog({
           <div className="space-y-1 rounded-md border border-border bg-muted/40 p-3 text-sm">
             {foreignRate && (
               <p className="text-muted-foreground">
-                {foreignRate.code} valued at {formatRate(foreignRate.buyRate)} UGX per{" "}
+                {foreignRate.code} valued at {formatRate(foreignRate.buyRate)} {BASE_CURRENCY} per{" "}
                 {foreignRate.code}.
               </p>
             )}
             {foreignUgx && <p>Foreign leg: {formatMoney(foreignUgx)}</p>}
-            {totalUgx && <p>Total UGX value: {formatMoney(totalUgx)}</p>}
+            {totalUgx && <p>Total {BASE_CURRENCY} value: {formatMoney(totalUgx)}</p>}
             {commissionAmount && <p>Commission: {formatMoney(commissionAmount)}</p>}
             {!totalUgx && (
               <p className="text-muted-foreground">Enter both amounts to see the total.</p>

@@ -94,7 +94,7 @@ post_journal_entry(entry_date, description, branch, lines, idempotency_key)
 - `public.account_balances` is a security-invoker view, so RLS on `journal_lines` still applies: a
   teller sees balances derived only from their assigned branches. Company-wide roles are
   `super_admin`, `company_owner`, `accountant`, `auditor` and `general_manager`.
-- The ledger is kept in the base currency (UGX). Foreign currency holdings post their UGX value at
+- The ledger is kept in the base currency (USD). Foreign currency holdings post their USD value at
   acquisition cost; rate history and inventory arrive in Phase 4.
 - `src/domain/ledger.ts` holds the pure rules (line validation, normal balances, trial balance) and
   `src/services/ledger.service.ts` the typed reads/posting. `/ledger` renders the trial balance and
