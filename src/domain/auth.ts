@@ -29,3 +29,22 @@ export const resetPasswordSchema = z
     path: ["confirm"],
   });
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** Where one-time setup and recovery links land so the person can set a password. */
+export const RESET_PASSWORD_PATH = "/reset-password";
+
+/** Query parameter that carries the one-time recovery token on the setup link. */
+export const RECOVERY_TOKEN_PARAM = "token_hash";
+
+/**
+ * Builds a one-time setup link on this app's own origin from the hashed recovery
+ * token Supabase returns. Exchanging the token on /reset-password skips
+ * Supabase's verify redirect, so the link works even when this deployment is not
+ * listed under Authentication → URL Configuration → Redirect URLs.
+ */
+export function recoverySetupUrl(origin: string, hashedToken: string): string {
+  const url = new URL(RESET_PASSWORD_PATH, `${origin.replace(/\/+$/, "")}/`);
+  url.searchParams.set(RECOVERY_TOKEN_PARAM, hashedToken);
+  url.searchParams.set("type", "recovery");
+  return url.toString();
+}

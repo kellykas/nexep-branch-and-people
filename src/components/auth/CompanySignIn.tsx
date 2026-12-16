@@ -25,8 +25,6 @@ const FIELD =
 const BUTTON =
   "h-12 w-full cursor-pointer rounded-md bg-[#3ddc6f] text-sm font-semibold text-[#052e16] hover:bg-[#2fc75f] disabled:opacity-60";
 
-const MIN_PASSWORD_LENGTH = 12;
-
 /**
  * Sign-in for client companies at /portal, styled like the company login: a dark
  * green card with the brand, email and password fields, a green Login button and
@@ -49,7 +47,6 @@ export function CompanySignIn() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
-  const [registerPassword, setRegisterPassword] = useState("");
 
   if (status === "signed_in") return <Navigate to="/" />;
 
@@ -80,10 +77,6 @@ export function CompanySignIn() {
       setError(t("Enter your agency address."));
       return;
     }
-    if (registerPassword.length < MIN_PASSWORD_LENGTH) {
-      setError(t("Use a password of at least 12 characters."));
-      return;
-    }
     setPending(true);
     try {
       await submitCompanyApplication({
@@ -95,16 +88,16 @@ export function CompanySignIn() {
         message: clean.message,
       });
       setNotice(
-        t("Your request is in. We will review it and reply to {email}.", {
-          email: clean.email,
-        }),
+        t(
+          "Your request is in. We will review it and reply to {email}. Once approved, open the setup link we send you to choose your password.",
+          { email: clean.email },
+        ),
       );
       setAgencyName("");
       setOwnerName("");
       setRegisterEmail("");
       setPhone("");
       setAddress("");
-      setRegisterPassword("");
       setMode("signin");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("Sign-in failed. Try again."));
@@ -174,7 +167,9 @@ export function CompanySignIn() {
   const subheading = resetting
     ? t("We will email you a link to set a new one.")
     : registering
-      ? t("Apply for your own portal. We review every request before it is opened.")
+      ? t(
+          "Apply for your own portal. Once approved, we send you a one-time link to set your password.",
+        )
       : t("Sign in with your {app} account", { app: appName });
 
   return (
@@ -258,18 +253,6 @@ export function CompanySignIn() {
                       autoComplete="street-address"
                       value={address}
                       onChange={(event) => setAddress(event.target.value)}
-                      required
-                      className={FIELD}
-                    />
-
-                    <label htmlFor="register-password" className="sr-only">{t("Password (12+ characters)")}</label>
-                    <input
-                      id="register-password"
-                      type="password"
-                      placeholder={t("Password (12+ characters)")}
-                      autoComplete="new-password"
-                      value={registerPassword}
-                      onChange={(event) => setRegisterPassword(event.target.value)}
                       required
                       className={FIELD}
                     />

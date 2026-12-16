@@ -94,6 +94,15 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (error) throw new Error(authErrorMessage(error.message));
 }
 
+/**
+ * Exchanges the one-time token carried by a setup link for a recovery session.
+ * The reset screen can then save the new password. One use per link.
+ */
+export async function completeRecoveryLink(tokenHash: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+  if (error) throw new Error(authErrorMessage(error.message));
+}
+
 /** Finish a reset: the recovery link has already signed the user in. */
 export async function setNewPassword(password: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password });

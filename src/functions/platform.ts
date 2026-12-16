@@ -19,6 +19,7 @@ import {
   type SubscriptionPlan,
   type SubscriptionStatus,
 } from "@/domain/subscriptions";
+import { recoverySetupUrl } from "@/domain/auth";
 import { requireCaller } from "./staffAdmin";
 
 const PLATFORM_ROLES = new Set(["platform_owner", "platform_admin"]);
@@ -29,7 +30,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export interface CreatedCompany {
   companyId: string;
   adminEmail: string;
-  /** One-time Supabase recovery link. No SMTP is configured, so support shares it. */
+  /** One-time setup link on this app's own origin. No SMTP is configured, so support shares it. */
   setupLink: string;
 }
 
@@ -69,10 +70,8 @@ function readText(value: unknown, max: number): string {
 }
 
 /**
- * The browser's origin, sent when a setup link is minted, so the link returns to
- * the set-password page instead of the site root. Supabase ignores a redirect URL
- * the project has not been told about, so /reset-password must also be listed
- * under Authentication → URL Configuration → Redirect URLs.
+ * The browser's origin, sent when a setup link is minted, so the link points at
+ * the set-password page on the same site the platform manager is using.
  */
 function readOrigin(value: unknown): string {
   const origin = readText(value, 200).replace(/\/+$/, "");
@@ -163,17 +162,18 @@ async function generateSetupLink(
   const { data, error } = await supabaseAdmin.auth.admin.generateLink({
     type: "recovery",
     email,
-    // Without this the link drops the new administrator on the dashboard, signed
-    // in but with no password, and Login then fails for them at /portal.
-    options: { redirectTo: `${origin}/reset-password` },
   });
-  const actionLink = data.properties?.action_link;
-  if (error || !actionLink) {
+  const hashedToken = data?.properties?.hashed_token;
+  if (error || !hashedToken) {
     throw new Error(
       `Could not create a setup link for ${email}${error ? `: ${error.message}` : "."} Generate a new one from the company row after checking the address.`,
     );
   }
-  return actionLink;
+  // Point the link straight at this app's set-password page. Supabase's own
+  // action_link goes through /auth/v1/verify and a redirect that Supabase drops
+  // for any URL missing from its redirect list, leaving the new administrator
+  // signed in with no password — Login then says "incorrect".
+  return recoverySetupUrl(origin, hashedToken);
 }
 
 /**

@@ -7,10 +7,10 @@ import { LanguageToggle } from "@/components/layout/LanguageToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { resetPasswordSchema } from "@/domain/auth";
+import { RECOVERY_TOKEN_PARAM, resetPasswordSchema } from "@/domain/auth";
 import { useBranding } from "@/hooks/use-branding";
 import { useLanguage } from "@/hooks/use-language";
-import { getSession, setNewPassword } from "@/services/auth.service";
+import { completeRecoveryLink, getSession, setNewPassword } from "@/services/auth.service";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -44,16 +44,34 @@ function ResetPassword() {
 
   useEffect(() => {
     let live = true;
-    const check = async () => {
+    const show = (next: Stage) => {
+      if (live) setStage((current) => (current === "done" ? current : next));
+    };
+    const checkSession = async () => {
       const session = await getSession().catch(() => null);
       if (!live) return;
-      if (session) setStage((current) => (current === "done" ? current : "ready"));
+      if (session) show("ready");
       else setStage((current) => (current === "checking" ? "expired" : current));
     };
-    void check();
-    // The client reads the recovery tokens out of the URL while it initialises,
-    // so give it one short retry before declaring the link dead.
-    const retry = setTimeout(check, 1500);
+
+    // Setup links from the admin screen carry a one-time token that this page
+    // exchanges for a recovery session directly, with no Supabase redirect.
+    const tokenHash = new URLSearchParams(window.location.search).get(RECOVERY_TOKEN_PARAM);
+    if (tokenHash) {
+      completeRecoveryLink(tokenHash)
+        .then(() => show("ready"))
+        // An already-used link fails here; a session left by it in this browser
+        // still lets the person set their password.
+        .catch(() => checkSession());
+      return () => {
+        live = false;
+      };
+    }
+
+    void checkSession();
+    // The client reads recovery tokens out of the hash while it initialises, so
+    // give it one short retry before declaring the link dead.
+    const retry = setTimeout(checkSession, 1500);
     return () => {
       live = false;
       clearTimeout(retry);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resetEmailSchema, resetPasswordSchema, signInSchema } from "./auth";
+import { recoverySetupUrl, resetEmailSchema, resetPasswordSchema, signInSchema } from "./auth";
 
 describe("auth schemas", () => {
   it("trims the email before it reaches the auth server", () => {
@@ -34,5 +34,13 @@ describe("auth schemas", () => {
       resetPasswordSchema.safeParse({ password: "maserekanoe12345", confirm: "maserekanoe12345" })
         .success,
     ).toBe(true);
+  });
+
+  it("builds a setup link on the app origin that carries the recovery token", () => {
+    const link = new URL(recoverySetupUrl("https://agency.example", "abc123"));
+    expect(link.origin).toBe("https://agency.example");
+    expect(link.pathname).toBe("/reset-password");
+    expect(link.searchParams.get("token_hash")).toBe("abc123");
+    expect(link.searchParams.get("type")).toBe("recovery");
   });
 });
